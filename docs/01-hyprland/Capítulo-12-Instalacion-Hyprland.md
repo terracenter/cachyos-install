@@ -76,6 +76,8 @@ Las capturas utilizan:
 
 ```text
 Print
+```
+
 ## Idioma de la sesión, de las aplicaciones y de las carpetas
 
 El idioma lo elige la instalación base (`/etc/locale.conf`; el menú recomienda uno según el país detectado por IP y se puede cambiar). El instalador de Hyprland **no pregunta ni fija ningún idioma**: lee el del sistema y lo lleva a la sesión, a las aplicaciones y a las carpetas del home. Ningún idioma está escrito a mano en los scripts, así que sirve para cualquiera (`es_VE`, `en_US`, `pt_BR`, `fr_FR`…).
