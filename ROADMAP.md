@@ -31,6 +31,7 @@ Instalador reproducible basado en CachyOS + Omarchy + personalizaciones propias:
 - [x] Monitoreo de cambios de Omarchy: `check-omarchy-updates.sh`.
 - [x] Waybar, audio por aplicación, capturas de pantalla y monitores persistentes.
 - [x] El instalador de aplicaciones escribe su log sin requerir root.
+- [x] La sesión Hyprland, las aplicaciones y las carpetas del home siguen el idioma que dejó la instalación base (#50): módulos `idioma.sh` y `carpetas-usuario.sh`, `lib/idioma.sh` y `lib/paquetes.sh`. Validado en la laptop `le-fibex`; falta validarlo en una instalación limpia (base + Hyprland).
 - [ ] Escritorio y aplicaciones validados en hardware real.
 - [ ] Issues abiertos: #2 (volumen), #3 (menú Pantalla y Energía), #4 (mover ventanas en dwindle).
 - [ ] Protector de pantalla tipo matrix que pida la clave como `hyprlock`: evaluar la viabilidad y, si procede, entregarlo (#3).
