@@ -28,8 +28,30 @@ _idioma_msg() {
     fi
 }
 
+# Las pruebas sustituyen estas dos funciones para simular root y la presencia de paru sin depender del equipo.
+_idioma_es_root() { [[ "${EUID:-$(id -u)}" -eq 0 ]]; }
+_idioma_tiene_paru() { command -v paru > /dev/null 2>&1; }
+
 _idioma_sudo() {
-    if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then "$@"; else sudo "$@"; fi
+    if _idioma_es_root; then "$@"; else sudo "$@"; fi
+}
+
+# Instala paquetes con el gestor estándar: paru si existe y no se es root (paru se niega a correr como root;
+# la base lo instala), y pacman en el resto (p. ej. el chroot del instalador base, antes de que exista paru).
+# Con --aur se exige paru. PKG_PARU_FLAGS (p. ej. --skipreview) solo aplica a paru.
+_idioma_instalar() {
+    local aur=0
+    if [[ "${1:-}" == --aur ]]; then
+        aur=1
+        shift
+    fi
+    if ((aur)) || { ! _idioma_es_root && _idioma_tiene_paru; }; then
+        # PKG_PARU_FLAGS se separa a propósito en palabras.
+        # shellcheck disable=SC2086
+        paru -S --needed --noconfirm ${PKG_PARU_FLAGS:-} "$@"
+    else
+        _idioma_sudo pacman -S --needed --noconfirm "$@"
+    fi
 }
 
 # Imprime el locale del sistema (LANG de locale.conf; si falta, el LANG del entorno). No hace source del archivo.
@@ -109,7 +131,7 @@ _idioma_aplicar() {
     ((${#faltan[@]})) || return 0
     _idioma_msg info "Idioma ${IDIOMA_LL}_${IDIOMA_CC^^}: paquetes de idioma ${faltan[*]}"
     [[ -z "${IDIOMA_DRY_RUN:-}" ]] || return 0
-    if _idioma_sudo pacman -S --needed --noconfirm "${faltan[@]}" > /dev/null 2>&1; then
+    if PKG_PARU_FLAGS="" _idioma_instalar "${faltan[@]}" > /dev/null 2>&1; then
         _idioma_msg ok "Paquetes de idioma instalados: ${faltan[*]}"
     else
         _idioma_msg warn "No se pudieron instalar los paquetes de idioma: ${faltan[*]}"

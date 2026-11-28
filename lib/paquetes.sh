@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # lib/paquetes.sh — punto único para instalar paquetes en los instaladores.
 #
-# Uso:  pkg_install paquete...          (repos oficiales, con sudo pacman)
-#       pkg_install --aur paquete...    (paru; flags extra en PKG_PARU_FLAGS, p. ej. --skipreview)
+# Uso:  pkg_install paquete...          (repos oficiales: paru si existe y no se es root; si no, sudo pacman)
+#       pkg_install --aur paquete...    (siempre paru; flags extra en PKG_PARU_FLAGS, p. ej. --skipreview)
 #
 # Instala con --needed y --noconfirm y, después, completa los paquetes de idioma de lo pedido
 # según el locale que dejó el instalador base (lib/idioma.sh). Devuelve el resultado de la
@@ -20,11 +20,9 @@ pkg_install() {
     fi
     (($#)) || return 0
     if ((aur)); then
-        # PKG_PARU_FLAGS se separa a propósito en palabras.
-        # shellcheck disable=SC2086
-        paru -S --needed --noconfirm ${PKG_PARU_FLAGS:-} "$@" || rc=$?
+        _idioma_instalar --aur "$@" || rc=$?
     else
-        _idioma_sudo pacman -S --needed --noconfirm "$@" || rc=$?
+        _idioma_instalar "$@" || rc=$?
     fi
     idioma_instalar_para "$@"
     return "$rc"
