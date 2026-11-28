@@ -51,6 +51,8 @@ export IDIOMA_LOCALE_GEN="$DIR/locale.gen"
 export HOME="$DIR/home"
 export XDG_CONFIG_HOME="$HOME/.config"
 export LC_ALL=C.UTF-8
+# idioma_locale cae al LANG del entorno si locale.conf está vacío: la prueba no debe depender del equipo donde corre.
+unset LANG LANGUAGE
 ENV_FILE="$XDG_CONFIG_HOME/uwsm/env.d/50-idioma"
 LUA_FILE="$HOME/.config/hypr/modules/idioma.lua"
 HYPR_LUA="$HOME/.config/hypr/hyprland.lua"
