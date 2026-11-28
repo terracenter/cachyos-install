@@ -89,6 +89,9 @@ source "$RAIZ/hyprland/install/basico/helpers.sh"
 source "$RAIZ/lib/paquetes.sh"
 printf 'LANG=es_VE.UTF-8\n' > "$DIR/locale.conf"
 export IDIOMA_LOCALE_CONF="$DIR/locale.conf"
+# Usuario normal con paru instalado (lo que deja la base): se simula, así la prueba no depende del equipo ni de ser root.
+_idioma_es_root() { return 1; }
+_idioma_tiene_paru() { return 0; }
 
 # Cada módulo se carga igual que install-hyprland-apps.sh: con `source`, dentro de una tubería.
 for m in terminal-neovim shell-tools dev-tools navegadores guis vms-pdfs gaming; do
@@ -113,6 +116,7 @@ INSTALLED=()
 pkg_install pipewire firefox libreoffice-fresh > /dev/null
 caso "pkg_install con locale es_VE: paquete + idioma de lo instalado" \
     "pipewire firefox libreoffice-fresh firefox-i18n-es-es libreoffice-fresh-es" "${INSTALLED[*]}"
+caso "pkg_install instala con paru (el gestor tras la base), sin pacman -S" "0" "$(grep -c '^pacman -S ' "$LOG")"
 
 # ── apps/install-apps.sh: su paru_install pasa por pkg_install con --skipreview ──
 : > "$LOG"
@@ -121,7 +125,10 @@ trozo=$(sed -n '/^paru_install() {/,/^}/p' "$RAIZ/apps/install-apps.sh")
 eval "$trozo"
 info() { :; }
 paru_install firefox hunspell > /dev/null
-caso "install-apps.sh: paru con --skipreview" "paru -S --needed --noconfirm --skipreview firefox hunspell" "$(grep '^paru' "$LOG")"
+caso "install-apps.sh: paru con --skipreview solo en lo principal; el idioma sin flags" \
+    "paru -S --needed --noconfirm --skipreview firefox hunspell paru -S --needed --noconfirm firefox-i18n-es-es hunspell-es_ve" \
+    "$(grep '^paru' "$LOG" | tr '\n' ' ' | sed 's/ $//')"
+caso "install-apps.sh: no usa pacman -S" 0 "$(grep -c '^pacman -S ' "$LOG")"
 caso "install-apps.sh: completa el idioma" "firefox hunspell firefox-i18n-es-es hunspell-es_ve" "${INSTALLED[*]}"
 paru_install > /dev/null
 caso "install-apps.sh: sin paquetes → 0" 0 "$?"

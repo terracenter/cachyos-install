@@ -42,6 +42,15 @@ case "$1" in
 esac
 exit 0
 EOF
+# paru falso: el módulo debe usarlo en vez de pacman, y el paru real del equipo nunca se ejecuta (BIN va primero en el PATH).
+cat > "$BIN/paru" << 'EOF'
+#!/usr/bin/env bash
+echo "paru $*" >> "$PRUEBA_DIR/log"
+[[ "$1" == -S ]] || exit 0
+shift
+for a in "$@"; do [[ "$a" == -* ]] || echo "$a" >> "$PRUEBA_DIR/instalados"; done
+exit 0
+EOF
 chmod +x "$BIN"/*
 
 export PRUEBA_DIR="$DIR"
@@ -150,7 +159,7 @@ escenario 'en_US.UTF-8' 'en_US.utf8'
 printf 'firefox\n' > "$DIR/instalados"
 caso "en_US: termina bien" 0 "$(modulo)"
 caso "en_US: entrega LANG=en_US.UTF-8" "export LANG=en_US.UTF-8" "$(env_lang)"
-caso "en_US: no consulta repos ni instala idioma" 0 "$(grep -c -e '-Slq' -e 'pacman -S ' "$DIR/log")"
+caso "en_US: no consulta repos ni instala idioma" 0 "$(grep -c -e '-Slq' -e 'pacman -S ' -e 'paru -S ' "$DIR/log")"
 
 # ── C / POSIX / vacío → solo se repara la codificación ───────────────────────
 for l in C POSIX ''; do
@@ -164,7 +173,7 @@ escenario 'es_VE.UTF-8' 'es_VE.utf8'
 printf 'firefox\nhunspell\n' > "$DIR/instalados"
 modulo > /dev/null
 caso "barrido instala el idioma de lo instalado" "firefox hunspell firefox-i18n-es-es hunspell-es_ve" "$(tr '\n' ' ' < "$DIR/instalados" | sed 's/ $//')"
-
+caso "barrido instala con paru (el gestor tras la base), no con pacman" "paru -S --needed --noconfirm firefox-i18n-es-es hunspell-es_ve" "$(grep -E '^(paru|pacman) -S ' "$DIR/log")"
 # ── Fallos ───────────────────────────────────────────────────────────────────
 escenario 'es_VE.UTF-8'
 FALLA_LOCALE_GEN=1 modulo > "$DIR/rc"; rc=$(< "$DIR/rc")

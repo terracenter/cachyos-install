@@ -5,6 +5,8 @@
 # Imprime una línea PASS o FAIL por caso y, al final, TOTAL con la cuenta.
 set -u
 export LC_ALL=C.UTF-8
+# idioma_locale cae al LANG del entorno: la prueba no debe depender del equipo donde corre.
+unset LANG LANGUAGE
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$DIR"' EXIT
@@ -25,7 +27,18 @@ REPO=(
 INSTALLED=()
 FALLA_S=0
 sudo() { "$@"; }
-paru() { echo "paru $*" >> "$LOG"; return "${FALLA_PARU:-0}"; }
+paru() {
+    echo "paru $*" >> "$LOG"
+    ((${FALLA_PARU:-0})) && return "$FALLA_PARU"
+    local a
+    for a in "$@"; do [[ "$a" == -* || "$a" == -S ]] || INSTALLED+=("$a"); done
+    return 0
+}
+# paru existe o no, y se es root o no: se simula, nunca se usan el paru ni el usuario reales del equipo.
+con_paru() { _idioma_tiene_paru() { return 0; }; }
+sin_paru() { _idioma_tiene_paru() { return 1; }; }
+como_root() { _idioma_es_root() { return 0; }; }
+como_usuario() { _idioma_es_root() { return 1; }; }
 pacman() {
     echo "pacman $*" >> "$LOG"
     case "$1" in
@@ -54,13 +67,16 @@ caso() { # nombre esperado obtenido
     fi
 }
 locale_en() { printf 'LANG=%s\n' "$1" > "$DIR/locale.conf"; IDIOMA_LOCALE_CONF="$DIR/locale.conf"; }
-reset() { INSTALLED=("$@"); FALLA_S=0; FALLA_PARU=0; : > "$LOG"; unset IDIOMA_DRY_RUN; }
+# Por defecto: usuario normal y sin paru, así que se instala con sudo pacman (el respaldo). La sección
+# «paru como gestor» prueba el camino principal.
+reset() { INSTALLED=("$@"); FALLA_S=0; FALLA_PARU=0; : > "$LOG"; unset IDIOMA_DRY_RUN; sin_paru; como_usuario; }
 
 # ── idioma_locale / idioma_parse ─────────────────────────────────────────────
 locale_en 'es_VE.UTF-8'
 caso "locale.conf manda sobre el entorno" "es_VE.UTF-8" "$(LANG=en_US.UTF-8 idioma_locale)"
 printf 'LANG="es_MX.UTF-8"\n' > "$DIR/locale.conf"
 caso "quita las comillas de LANG" "es_MX.UTF-8" "$(idioma_locale)"
+# shellcheck disable=SC2034 # lo lee lib/idioma.sh, cargada con source
 IDIOMA_LOCALE_CONF="$DIR/no-existe"
 caso "sin locale.conf usa el LANG del entorno" "fr_FR.UTF-8" "$(LANG=fr_FR.UTF-8 idioma_locale)"
 idioma_parse 'es_VE.UTF-8@euro'; caso "parse es_VE → es/ve" "es ve" "$IDIOMA_LL $IDIOMA_CC"
@@ -137,6 +153,7 @@ caso "pkg_install pacman: paquete + idioma, en ese orden" \
     "pacman -S --needed --noconfirm firefox hunspell" "$(grep 'pacman -S ' "$LOG" | head -n 1)"
 caso "pkg_install pacman: quedó instalado el idioma" "firefox hunspell firefox-i18n-es-es hunspell-es_ve" "${INSTALLED[*]}"
 reset
+con_paru
 PKG_PARU_FLAGS='--skipreview' pkg_install --aur google-chrome
 caso "pkg_install --aur usa paru con sus flags" "paru -S --needed --noconfirm --skipreview google-chrome" "$(grep '^paru' "$LOG")"
 reset
@@ -153,6 +170,51 @@ pacman() { echo "pacman $*" >> "$LOG"; case "$1" in -Slq) printf '%s\n' "${REPO[
 pkg_install firefox > /dev/null; caso "si la instalación principal falla, devuelve ese código" 100 $?
 caso "…y no instala idioma de lo que no quedó instalado" "0" "$(grep -c 'firefox-i18n' "$LOG")"
 pkg_install > /dev/null; caso "pkg_install sin paquetes → 0" 0 $?
+
+# ── paru como gestor: usuario normal con paru instalado (lo que deja la base) ──
+eval "$pacman_orig" # la sección anterior dejó un pacman que siempre falla
+reset
+con_paru
+pkg_install firefox hunspell
+caso "paru: instala el paquete con paru, no con pacman" \
+    "paru -S --needed --noconfirm firefox hunspell" "$(grep -E '^(paru|pacman) -S ' "$LOG" | head -n 1)"
+caso "paru: el idioma también se instala con paru" \
+    "paru -S --needed --noconfirm firefox-i18n-es-es hunspell-es_ve" "$(grep -E '^(paru|pacman) -S ' "$LOG" | tail -n 1)"
+caso "paru: no queda ningún pacman -S" "0" "$(grep -c '^pacman -S ' "$LOG")"
+caso "paru: quedaron instalados paquete e idioma" "firefox hunspell firefox-i18n-es-es hunspell-es_ve" "${INSTALLED[*]}"
+reset
+con_paru
+PKG_PARU_FLAGS='--skipreview' pkg_install firefox
+caso "paru: --skipreview solo va en la instalación principal" \
+    "paru -S --needed --noconfirm --skipreview firefox
+paru -S --needed --noconfirm firefox-i18n-es-es" "$(grep '^paru -S' "$LOG")"
+reset firefox
+con_paru
+FALLA_PARU=1
+salida=$(idioma_instalar_para firefox; echo "rc=$?")
+caso "paru: si el idioma falla, avisa y devuelve 0" "ok" "$([[ "$salida" == *'No se pudieron instalar'*'rc=0' ]] && echo ok || echo "$salida")"
+reset
+con_paru
+FALLA_PARU=7
+pkg_install firefox > /dev/null 2>&1; caso "paru: si la instalación principal falla, devuelve ese código" 7 $?
+caso "paru: …y no instala idioma de lo que no quedó instalado" "0" "$(grep -c 'firefox-i18n' "$LOG")"
+reset
+con_paru
+como_root
+pkg_install firefox
+caso "root con paru: usa pacman, porque paru no corre como root" \
+    "pacman -S --needed --noconfirm firefox" "$(grep -E '^(paru|pacman) -S ' "$LOG" | head -n 1)"
+caso "root con paru: paru no se invoca" "0" "$(grep -c '^paru' "$LOG")"
+reset
+con_paru
+como_root
+pkg_install --aur google-chrome
+caso "root con --aur: se exige paru, no se cambia a pacman" "paru -S --needed --noconfirm google-chrome" "$(grep '^paru' "$LOG")"
+reset
+pkg_install firefox
+caso "usuario sin paru: respaldo con sudo pacman" "pacman -S --needed --noconfirm firefox" "$(grep -E '^(paru|pacman) -S ' "$LOG" | head -n 1)"
+caso "usuario sin paru: paru no se invoca" "0" "$(grep -c '^paru' "$LOG")"
+reset
 
 # ── Compatibilidad con los instaladores (set -euo pipefail) ──────────────────
 res=$(bash -c "set -euo pipefail; source '$AQUI/paquetes.sh'; idioma_parse 'en_US.UTF-8' || true; echo vivo" 2>&1)
