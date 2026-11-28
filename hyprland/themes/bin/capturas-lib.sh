@@ -10,6 +10,7 @@
 #   GRABACIONES_PREFIJO inicio del nombre de las grabaciones          (recording)
 #   CAPTURAS_FECHA     formato de date para el nombre                 (%Y-%m-%d_%H-%M-%S)
 #   CAPTURAS_ANOTAR    1 abre Satty para anotar; 0 guarda directo     (1)
+#   CAPTURAS_SATTY     opciones extra de Satty (copiar también guarda y cierra)  (--save-after-copy --early-exit copy)
 #   CAPTURAS_NOTIFICAR 1 avisa con notify-send                        (1)
 #   CAPTURAS_RETRASO   segundos de espera antes de capturar           (0)
 #   CAPTURAS_DESPUES   comando opcional; recibe la ruta del archivo   (vacío)
@@ -24,6 +25,8 @@
 : "${GRABACIONES_PREFIJO:=recording}"
 : "${CAPTURAS_FECHA:=%Y-%m-%d_%H-%M-%S}"
 : "${CAPTURAS_ANOTAR:=1}"
+# Satty: copiar (Enter o botón) también guarda el archivo y cierra; sin los dos, cerrar sin Ctrl+S no deja nada. "" = sin opciones.
+: "${CAPTURAS_SATTY=--save-after-copy --early-exit copy}"
 : "${CAPTURAS_NOTIFICAR:=1}"
 : "${CAPTURAS_RETRASO:=0}"
 : "${CAPTURAS_DESPUES:=}"
@@ -91,7 +94,9 @@ capturas_procesar() {
     local archivo
     archivo=$(capturas_archivo capturas png)
     if [[ "$CAPTURAS_ANOTAR" == 1 ]]; then
-        satty --filename - --output-filename "$archivo" --copy-command wl-copy
+        # CAPTURAS_SATTY se separa a propósito en palabras (opciones adicionales de Satty).
+        # shellcheck disable=SC2086
+        satty --filename - --output-filename "$archivo" --copy-command wl-copy $CAPTURAS_SATTY
     else
         tee "$archivo" | wl-copy
     fi

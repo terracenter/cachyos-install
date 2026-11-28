@@ -127,8 +127,18 @@ caso "screenshot-window: captura la geometría de la ventana activa" "1" "$(grep
 : > "$LOG"
 bash "$BIN/screenshot-area.sh" > /dev/null 2>&1
 caso "screenshot-area: Satty guarda en --output-filename y copia con wl-copy" "1" \
-    "$(grep -cE "^satty --filename - --output-filename $T/Imágenes/Screenshots/screenshot-.*\.png --copy-command wl-copy$" "$LOG")"
+    "$(grep -cE "^satty --filename - --output-filename $T/Imágenes/Screenshots/screenshot-.*\.png --copy-command wl-copy --save-after-copy --early-exit copy$" "$LOG")"
 caso "screenshot-area: avisa con notify-send al guardar" "1" "$(grep -c '^notify.*Guardado en' "$LOG")"
+
+# CAPTURAS_SATTY="" quita las opciones extra; otro valor las reemplaza
+: > "$LOG"
+CAPTURAS_SATTY="" bash "$BIN/screenshot-area.sh" > /dev/null 2>&1
+caso "CAPTURAS_SATTY vacío: Satty sin opciones extra" "1" \
+    "$(grep -cE "^satty --filename - --output-filename .*\.png --copy-command wl-copy$" "$LOG")"
+: > "$LOG"
+CAPTURAS_SATTY="--fullscreen" bash "$BIN/screenshot-area.sh" > /dev/null 2>&1
+caso "CAPTURAS_SATTY=--fullscreen reemplaza las opciones por defecto" "1" \
+    "$(grep -cE "^satty .*--copy-command wl-copy --fullscreen$" "$LOG")"
 
 # Sin anotación: guarda directo y copia
 : > "$LOG"
