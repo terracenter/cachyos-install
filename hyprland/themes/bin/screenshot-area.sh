@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-set -euo pipefail
-PICTURES_DIR="$(xdg-user-dir PICTURES 2>/dev/null || printf '%s\n' "$HOME/Pictures")"
-SS_DIR="$PICTURES_DIR/Capturas"
-mkdir -p "$SS_DIR"
-FILENAME="$SS_DIR/$(date +%Y%m%d_%H%M%S).png"
-grim -g "$(slurp)" - | satty --filename - --output-filename "$FILENAME"
+# Captura de un área: slurp elige, grim captura; la guarda/anota capturas_procesar (ver capturas-lib.sh).
+set -uo pipefail
+# shellcheck source=capturas-lib.sh
+source "${CAPTURAS_LIB:-$HOME/.local/lib/capturas.sh}"
+
+geom=$(capturas_area) || exit 0
+capturas_espera
+grim -g "$geom" - | capturas_procesar

@@ -36,11 +36,12 @@ declare -A PAQUETE=(
     [gpu-screen-recorder]=gpu-screen-recorder
 )
 faltan=""
-for script in "$BIN"/screenshot-*.sh "$BIN"/screenrecord*.sh; do
+for script in "$BIN"/screenshot-*.sh "$BIN"/screenrecord*.sh "$BIN"/capturas-lib.sh; do
     [[ -f "$script" ]] || continue
+    sin_comentarios=$(sed 's/^[[:space:]]*#.*//' "$script")
     for bin in "${!PAQUETE[@]}"; do
-        # el programa aparece como comando (inicio de línea o tras | ( & ;), no como texto
-        if grep -qE "(^|[|(&;] *)$bin( |\$)" "$script" && ! grep -qx "${PAQUETE[$bin]}" <<<"$base"; then
+        # el programa aparece como comando (inicio de palabra tras espacio o | ( & ;), no en un comentario
+        if grep -qE "(^|[[:space:]|(&;])$bin([[:space:]]|\\)|\$)" <<<"$sin_comentarios" && ! grep -qx "${PAQUETE[$bin]}" <<<"$base"; then
             faltan+="$(basename "$script"):$bin(${PAQUETE[$bin]}) "
         fi
     done
@@ -57,6 +58,85 @@ while IFS= read -r nombre; do
     [[ -f "$BIN/$nombre.sh" ]] || rotos+="$nombre "
 done < <(grep -oE '\.local/bin/(screenshot|screenrecord)[a-z-]*' "$HOTKEYS" | sed 's|.*/||' | sort -u)
 caso "cada atajo de captura apunta a un script de themes/bin" "" "$rotos"
+
+# ── El instalador deja la librería y la configuración, sin pisar la del usuario ──
+APARIENCIA="$AQUI/install/configuracion/apariencia.sh"
+# shellcheck disable=SC2016  # $HOME va literal: se busca el texto tal cual en apariencia.sh
+caso "apariencia.sh instala capturas-lib en ~/.local/lib/capturas.sh" "1" \
+    "$(grep -cF 'bin/capturas-lib.sh" "$HOME/.local/lib/capturas.sh"' "$APARIENCIA")"
+# shellcheck disable=SC2016
+caso "apariencia.sh crea capturas.conf solo si no existe" "1" \
+    "$(grep -cF '! -f "$HOME/.config/capturas/capturas.conf"' "$APARIENCIA")"
+caso "existe la plantilla themes/capturas.conf" "1" "$([[ -f "$AQUI/themes/capturas.conf" ]] && echo 1 || echo 0)"
+
+# ── Funcional: la librería y los scripts, con los programas simulados ────────
+T="$(mktemp -d)" || exit 2
+trap 'rm -rf "$T"' EXIT
+LOG="$T/log"
+: > "$LOG"
+xdg-user-dir() { case "$1" in PICTURES) echo "$T/Imágenes" ;; VIDEOS) echo "$T/Vídeos" ;; esac; }
+notify-send() { echo "notify $1 | $2" >> "$LOG"; }
+wl-copy() { cat > /dev/null; echo "wl-copy" >> "$LOG"; }
+grim() { echo "grim $*" >> "$LOG"; printf 'PNGDATA'; }
+# slurp devuelve una geometría; con SLURP_RC=1 simula Esc
+slurp() { [[ "${SLURP_RC:-0}" == 0 ]] || return 1; echo "10,20 300x200"; }
+satty() { echo "satty $*" >> "$LOG"; local salida=""; while (($#)); do [[ "$1" == --output-filename ]] && salida="$2"; shift; done; cat > "$salida"; }
+hyprctl() { if [[ -n "${HYPR_JSON:-}" ]]; then echo "$HYPR_JSON"; else echo '{}'; fi; }
+export -f xdg-user-dir notify-send wl-copy grim slurp satty hyprctl
+export T LOG
+export CAPTURAS_CONF="$T/no-existe.conf" CAPTURAS_LIB="$BIN/capturas-lib.sh"
+
+nuevo=$(bash -c 'source "$CAPTURAS_LIB"; capturas_archivo capturas png')
+caso "capturas_archivo: Imágenes del idioma + subcarpeta + fecha y hora" "1" \
+    "$([[ "$nuevo" =~ ^$T/Imágenes/Screenshots/screenshot-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\.png$ ]] && echo 1 || echo 0)"
+caso "capturas_archivo: crea la subcarpeta" "1" "$([[ -d "$T/Imágenes/Screenshots" ]] && echo 1 || echo 0)"
+grab=$(bash -c 'source "$CAPTURAS_LIB"; capturas_archivo grabaciones mp4')
+caso "capturas_archivo: Vídeos del idioma + subcarpeta + fecha y hora" "1" \
+    "$([[ "$grab" =~ ^$T/Vídeos/Recordings/recording-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\.mp4$ ]] && echo 1 || echo 0)"
+
+printf 'CAPTURAS_SUBDIR="Pantallazos"\nCAPTURAS_PREFIJO="foto"\nCAPTURAS_FECHA="%%Y"\n' > "$T/mi.conf"
+cambiado=$(CAPTURAS_CONF="$T/mi.conf" bash -c 'source "$CAPTURAS_LIB"; capturas_archivo capturas png')
+caso "capturas.conf cambia subcarpeta, prefijo y formato de fecha" "$T/Imágenes/Pantallazos/foto-$(date +%Y).png" "$cambiado"
+
+# Esc en slurp: sale sin error, sin capturar ni avisar
+: > "$LOG"
+SLURP_RC=1 bash "$BIN/screenshot-area.sh" > /dev/null 2>&1
+caso "screenshot-area: Esc en slurp sale con 0" "0" "$?"
+caso "screenshot-area: Esc en slurp no captura" "0" "$(grep -c '^grim' "$LOG")"
+
+# Sin ventana activa: avisa y no captura
+: > "$LOG"
+bash "$BIN/screenshot-window.sh" > /dev/null 2>&1
+caso "screenshot-window: sin ventana activa sale con 0" "0" "$?"
+caso "screenshot-window: sin ventana activa avisa y no captura" "1 0" "$(grep -c '^notify.*No hay ventana activa' "$LOG") $(grep -c '^grim' "$LOG")"
+
+# Ventana activa: grim recibe su geometría
+: > "$LOG"
+HYPR_JSON='{"at":[5,6],"size":[700,400]}' bash "$BIN/screenshot-window.sh" > /dev/null 2>&1
+caso "screenshot-window: captura la geometría de la ventana activa" "1" "$(grep -c '^grim -g 5,6 700x400 -' "$LOG")"
+
+# Con anotación (Satty): archivo con fecha, copia con wl-copy y aviso
+: > "$LOG"
+bash "$BIN/screenshot-area.sh" > /dev/null 2>&1
+caso "screenshot-area: Satty guarda en --output-filename y copia con wl-copy" "1" \
+    "$(grep -cE "^satty --filename - --output-filename $T/Imágenes/Screenshots/screenshot-.*\.png --copy-command wl-copy$" "$LOG")"
+caso "screenshot-area: avisa con notify-send al guardar" "1" "$(grep -c '^notify.*Guardado en' "$LOG")"
+
+# Sin anotación: guarda directo y copia
+: > "$LOG"
+CAPTURAS_ANOTAR=0 bash "$BIN/screenshot-full.sh" > /dev/null 2>&1
+archivo=$(find "$T/Imágenes/Screenshots" -name 'screenshot-*.png' -size +0 | head -1)
+caso "screenshot-full con CAPTURAS_ANOTAR=0: guarda el PNG y copia al portapapeles" "PNGDATA 1" \
+    "$(cat "$archivo" 2> /dev/null) $(grep -c '^wl-copy' "$LOG")"
+
+# CAPTURAS_DESPUES recibe la ruta
+# shellcheck disable=SC2016  # el $1 es del script generado, no de este
+printf '#!/usr/bin/env bash\necho "$1" > "%s/despues"\n' "$T" > "$T/hook.sh"
+chmod +x "$T/hook.sh"
+: > "$LOG"
+CAPTURAS_ANOTAR=0 CAPTURAS_DESPUES="$T/hook.sh" bash "$BIN/screenshot-full.sh" > /dev/null 2>&1
+caso "CAPTURAS_DESPUES recibe la ruta del archivo guardado" "1" \
+    "$([[ "$(cat "$T/despues" 2> /dev/null)" == "$T/Imágenes/Screenshots/screenshot-"*.png ]] && echo 1 || echo 0)"
 
 echo "TOTAL $TOTAL casos, $FALLOS fallos"
 ((FALLOS == 0))

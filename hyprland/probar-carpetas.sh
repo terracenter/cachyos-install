@@ -225,10 +225,14 @@ literales=$(grep -rnIE '(~|\$HOME|\$\{HOME\})/(Desktop|Downloads|Documents|Music
     grep -v 'xdg-user-dir' || true)
 caso "ninguna ruta literal de carpetas del home fuera del respaldo de xdg-user-dir" "" "$literales"
 sin_xdg=""
+LIB="$RAIZ/hyprland/themes/bin/capturas-lib.sh"
+grep -q 'xdg-user-dir PICTURES' "$LIB" || sin_xdg+="capturas-lib(PICTURES) "
+grep -q 'xdg-user-dir VIDEOS' "$LIB" || sin_xdg+="capturas-lib(VIDEOS) "
+# los scripts de captura guardan por la librería (capturas_procesar), no con una ruta propia
 for f in screenshot-area screenshot-full screenshot-window; do
-    grep -q 'xdg-user-dir PICTURES' "$RAIZ/hyprland/themes/bin/$f.sh" || sin_xdg+="$f "
+    grep -q 'capturas_procesar' "$RAIZ/hyprland/themes/bin/$f.sh" || sin_xdg+="$f "
 done
-caso "las capturas de pantalla leen la carpeta de imágenes con xdg-user-dir" "" "$sin_xdg"
+caso "las capturas y grabaciones leen sus carpetas con xdg-user-dir (por capturas-lib)" "" "$sin_xdg"
 
 echo "TOTAL $TOTAL casos, $FALLOS fallos"
 ((FALLOS == 0))
