@@ -40,6 +40,9 @@ packages=(
     hyprlock
     wl-clipboard
     cliphist
+    grim
+    slurp
+    satty
     network-manager-applet
     pavucontrol
     brightnessctl
