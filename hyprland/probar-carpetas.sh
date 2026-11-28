@@ -218,5 +218,17 @@ fi
 orden=$(grep -oE 'CONFIG_DIR/(idioma|carpetas-usuario)\.sh' "$AQUI/install-hyprland-desktop.sh" | tr '\n' ' ')
 caso "install-hyprland-desktop.sh: idioma.sh y luego carpetas-usuario.sh" "CONFIG_DIR/idioma.sh CONFIG_DIR/carpetas-usuario.sh " "$orden"
 
+# ── Auditoría: ningún script escribe a mano una carpeta del home (solo el respaldo de xdg-user-dir) ──
+RAIZ="$(cd "$AQUI/.." && pwd)"
+literales=$(grep -rnIE '(~|\$HOME|\$\{HOME\})/(Desktop|Downloads|Documents|Music|Pictures|Videos|Templates|Public|Projects)\b' \
+    --include='*.sh' --include='*.lua' --include='*.conf' --exclude='probar-*' --exclude-dir=.git --exclude-dir=qtile "$RAIZ" |
+    grep -v 'xdg-user-dir' || true)
+caso "ninguna ruta literal de carpetas del home fuera del respaldo de xdg-user-dir" "" "$literales"
+sin_xdg=""
+for f in screenshot-area screenshot-full screenshot-window; do
+    grep -q 'xdg-user-dir PICTURES' "$RAIZ/hyprland/themes/bin/$f.sh" || sin_xdg+="$f "
+done
+caso "las capturas de pantalla leen la carpeta de imágenes con xdg-user-dir" "" "$sin_xdg"
+
 echo "TOTAL $TOTAL casos, $FALLOS fallos"
 ((FALLOS == 0))
