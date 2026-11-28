@@ -52,6 +52,8 @@ export HOME="$DIR/home"
 export XDG_CONFIG_HOME="$HOME/.config"
 export LC_ALL=C.UTF-8
 ENV_FILE="$XDG_CONFIG_HOME/uwsm/env.d/50-idioma"
+LUA_FILE="$HOME/.config/hypr/modules/idioma.lua"
+HYPR_LUA="$HOME/.config/hypr/hyprland.lua"
 
 TOTAL=0
 FALLOS=0
@@ -82,6 +84,7 @@ escenario() {
 }
 modulo() { bash "$MODULO" > "$DIR/salida" 2>&1; echo $?; }
 env_lang() { grep -E '^export LANG=' "$ENV_FILE" 2> /dev/null; }
+lua_lang() { grep -E '^hl\.env\("LANG"' "$LUA_FILE" 2> /dev/null; }
 gen_activas() { grep -Ev '^#' "$IDIOMA_LOCALE_GEN" | tr '\n' ',' ; }
 
 # ── Locale del sistema sin generar → lo genera y lo entrega a la sesión ───────
@@ -90,6 +93,22 @@ caso "es_VE sin generar: el módulo termina bien" 0 "$(modulo)"
 caso "activa la línea de locale.gen, solo esa" "es_VE.UTF-8 UTF-8," "$(gen_activas)"
 caso "corre locale-gen una vez" 1 "$(grep -c '^locale-gen' "$DIR/log")"
 caso "escribe LANG=es_VE.UTF-8 para la sesión" "export LANG=es_VE.UTF-8" "$(env_lang)"
+
+# ── hl.env: segunda vía para una sesión sin uwsm ─────────────────────────────
+escenario 'es_VE.UTF-8' 'es_VE.utf8'
+mkdir -p "$HOME/.config/hypr"
+printf 'require("monitors")\n' > "$HYPR_LUA"
+modulo > /dev/null
+caso "hl.env: escribe modules/idioma.lua con el LANG del sistema" 'hl.env("LANG", "es_VE.UTF-8")' "$(lua_lang)"
+caso "hyprland.lua pasa a cargar modules/idioma" 1 "$(grep -c 'pcall(require, "modules/idioma")' "$HYPR_LUA")"
+modulo > /dev/null
+caso "segunda corrida: no duplica la línea en hyprland.lua" 1 "$(grep -c 'modules/idioma' "$HYPR_LUA")"
+printf 'LANG=fr_FR.UTF-8\n' > "$IDIOMA_LOCALE_CONF"; printf 'fr_FR.utf8\n' >> "$DIR/generados"
+modulo > /dev/null
+caso "hl.env sigue al sistema si cambia el idioma" 'hl.env("LANG", "fr_FR.UTF-8")' "$(lua_lang)"
+escenario 'es_VE.UTF-8' 'es_VE.utf8'
+caso "sin hyprland.lua: el módulo termina bien" 0 "$(modulo)"
+caso "…y avisa que falta correr hotkeys.sh" "ok" "$(grep -q 'corre antes hotkeys.sh' "$DIR/salida" && echo ok || echo no)"
 
 # ── Ya generado → no toca locale.gen ni corre locale-gen ─────────────────────
 escenario 'es_VE.UTF-8' 'es_VE.utf8'

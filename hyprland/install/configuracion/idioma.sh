@@ -3,7 +3,8 @@
 #
 #   1. Lee el idioma del sistema; no pregunta y no lo cambia.
 #   2. Si el locale no está generado (locale -a), lo genera.
-#   3. Se lo entrega a la sesión: ~/.config/uwsm/env.d/50-idioma (uwsm lo carga al iniciar sesión).
+#   3. Se lo entrega a la sesión por dos vías: ~/.config/uwsm/env.d/50-idioma (uwsm lo carga al iniciar
+#      sesión) y ~/.config/hypr/modules/idioma.lua (hl.env, para una sesión Hyprland sin uwsm).
 #   4. Completa los paquetes de idioma de todo lo ya instalado (lib/idioma.sh).
 #
 # Un idioma C/POSIX (sin UTF-8) solo se repara a C.UTF-8: no se inventa ningún idioma.
@@ -23,6 +24,8 @@ require_command sudo
 
 LOCALE_GEN="${IDIOMA_LOCALE_GEN:-/etc/locale.gen}"
 ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d/50-idioma"
+HYPR_DIR="$HOME/.config/hypr"
+LUA_FILE="$HYPR_DIR/modules/idioma.lua"
 
 # locale -a escribe es_VE.utf8; se compara sin signos y en minúsculas.
 locale_generado() {
@@ -74,6 +77,27 @@ else
     mkdir -p "$(dirname "$ENV_FILE")"
     printf '%s\n' "$contenido" > "$ENV_FILE"
     ok "Idioma de la sesion: LANG=$loc en $ENV_FILE"
+fi
+
+# Segunda vía: hl.env en la configuración Lua de Hyprland. Cubre la sesión que SDDM arranque sin uwsm
+# (el instalador no puede forzar la sesión: SDDM solo la fija con autologin).
+lua="-- Idioma de la sesion: lo escribe hyprland/install/configuracion/idioma.sh desde /etc/locale.conf.
+hl.env(\"LANG\", \"$loc\")"
+if [[ -f "$LUA_FILE" && "$(< "$LUA_FILE")" == "$lua" ]]; then
+    info "$LUA_FILE ya esta al dia."
+else
+    mkdir -p "$(dirname "$LUA_FILE")"
+    printf '%s\n' "$lua" > "$LUA_FILE"
+    ok "Idioma de la sesion: hl.env LANG=$loc en $LUA_FILE"
+fi
+# hotkeys.sh ya carga el modulo; esta linea cubre las instalaciones hechas antes de existir idioma.lua.
+if [[ -f "$HYPR_DIR/hyprland.lua" ]]; then
+    if ! grep -Fq 'modules/idioma' "$HYPR_DIR/hyprland.lua"; then
+        printf 'pcall(require, "modules/idioma")\n' >> "$HYPR_DIR/hyprland.lua"
+        ok "hyprland.lua ahora carga modules/idioma"
+    fi
+else
+    warn "No existe $HYPR_DIR/hyprland.lua; corre antes hotkeys.sh para que Hyprland cargue el idioma."
 fi
 
 idioma_barrido
