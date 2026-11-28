@@ -34,6 +34,7 @@ install -Dm755 "$source_dir/bin/screenshot-area.sh" "$bin_dir/screenshot-area"
 install -Dm755 "$source_dir/bin/screenshot-copy.sh" "$bin_dir/screenshot-copy"
 install -Dm755 "$source_dir/bin/screenshot-full.sh" "$bin_dir/screenshot-full"
 install -Dm755 "$source_dir/bin/screenshot-window.sh" "$bin_dir/screenshot-window"
+install -Dm755 "$source_dir/bin/screenrecord.sh" "$bin_dir/screenrecord"
 # Funciones comunes de capturas y grabaciones (#51) y su configuración (no se sobrescribe si ya existe).
 install -Dm644 "$source_dir/bin/capturas-lib.sh" "$HOME/.local/lib/capturas.sh"
 if [[ ! -f "$HOME/.config/capturas/capturas.conf" ]]; then

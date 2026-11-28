@@ -82,7 +82,15 @@ grim() { echo "grim $*" >> "$LOG"; printf 'PNGDATA'; }
 slurp() { [[ "${SLURP_RC:-0}" == 0 ]] || return 1; echo "10,20 300x200"; }
 satty() { echo "satty $*" >> "$LOG"; local salida=""; while (($#)); do [[ "$1" == --output-filename ]] && salida="$2"; shift; done; cat > "$salida"; }
 hyprctl() { if [[ -n "${HYPR_JSON:-}" ]]; then echo "$HYPR_JSON"; else echo '{}'; fi; }
-export -f xdg-user-dir notify-send wl-copy grim slurp satty hyprctl
+# gpu-screen-recorder simulado: crea el archivo -o al recibir SIGINT, como el real
+gpu-screen-recorder() {
+    local salida=""
+    echo "gsr $*" >> "$LOG"
+    while (($#)); do [[ "$1" == -o ]] && salida="$2"; shift; done
+    trap 'echo VIDEO > "$salida"; exit 0' INT
+    while :; do sleep 0.1; done
+}
+export -f xdg-user-dir notify-send wl-copy grim slurp satty hyprctl gpu-screen-recorder
 export T LOG
 export CAPTURAS_CONF="$T/no-existe.conf" CAPTURAS_LIB="$BIN/capturas-lib.sh"
 
@@ -137,6 +145,39 @@ chmod +x "$T/hook.sh"
 CAPTURAS_ANOTAR=0 CAPTURAS_DESPUES="$T/hook.sh" bash "$BIN/screenshot-full.sh" > /dev/null 2>&1
 caso "CAPTURAS_DESPUES recibe la ruta del archivo guardado" "1" \
     "$([[ "$(cat "$T/despues" 2> /dev/null)" == "$T/Imágenes/Screenshots/screenshot-"*.png ]] && echo 1 || echo 0)"
+
+# ── Grabación: la misma tecla inicia y detiene ──────────────────────────────
+export XDG_RUNTIME_DIR="$T"
+HYPR_MON='[{"name":"DP-1","focused":false},{"name":"eDP-1","focused":true}]'
+
+: > "$LOG"
+HYPR_JSON="$HYPR_MON" bash "$BIN/screenrecord.sh" > /dev/null 2>&1
+caso "screenrecord: la primera pulsación arranca gpu-screen-recorder en el monitor enfocado" "1" \
+    "$(grep -cE "^gsr -w eDP-1 -a default_output -f 60 -q very_high -c mp4 -o $T/Vídeos/Recordings/recording-.*\.mp4$" "$LOG")"
+caso "screenrecord: avisa que está grabando" "1" "$(grep -c '^notify Grabación | Grabando' "$LOG")"
+caso "screenrecord: deja el pid de la grabación" "1" "$([[ -s "$T/screenrecord.pid" ]] && kill -0 "$(cat "$T/screenrecord.pid")" 2> /dev/null && echo 1 || echo 0)"
+
+: > "$LOG"
+HYPR_JSON="$HYPR_MON" bash "$BIN/screenrecord.sh" > /dev/null 2>&1
+caso "screenrecord: la segunda pulsación detiene y avisa dónde quedó el video" "1" \
+    "$(grep -cE '^notify Capturas \| Guardado en .*/Vídeos/Recordings/recording-.*\.mp4$' "$LOG")"
+caso "screenrecord: tras detener no quedan pid ni archivo de estado" "" "$(ls "$T"/screenrecord.pid "$T"/screenrecord.archivo 2> /dev/null)"
+caso "screenrecord: el video guardado existe y tiene contenido" "VIDEO" "$(cat "$T"/Vídeos/Recordings/recording-*.mp4 2> /dev/null | head -1)"
+
+: > "$LOG"
+HYPR_JSON="$HYPR_MON" SLURP_RC=1 bash "$BIN/screenrecord.sh" area > /dev/null 2>&1
+caso "screenrecord area: Esc en slurp sale con 0 sin grabar" "0 0" "$? $(grep -c '^gsr' "$LOG")"
+
+: > "$LOG"
+bash "$BIN/screenrecord.sh" area > /dev/null 2>&1
+caso "screenrecord area: pasa la región de slurp a gpu-screen-recorder" "1" "$(grep -c '^gsr -w region -region 10,20 300x200 ' "$LOG")"
+bash "$BIN/screenrecord.sh" > /dev/null 2>&1
+
+: > "$LOG"
+HYPR_JSON="$HYPR_MON" GRABACIONES_AUDIO="" GRABACIONES_FPS=30 GRABACIONES_FORMATO=mkv GRABACIONES_EXTRA="-cursor no" bash "$BIN/screenrecord.sh" > /dev/null 2>&1
+caso "screenrecord: GRABACIONES_* cambian audio, fps, formato y opciones extra" "1" \
+    "$(grep -cE '^gsr -w eDP-1 -f 30 -q very_high -c mkv -cursor no -o .*\.mkv$' "$LOG")"
+HYPR_JSON="$HYPR_MON" bash "$BIN/screenrecord.sh" > /dev/null 2>&1
 
 echo "TOTAL $TOTAL casos, $FALLOS fallos"
 ((FALLOS == 0))

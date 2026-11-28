@@ -98,6 +98,10 @@ hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd("uwsm app -- ~/.local/bin/screens
 hl.bind(mainMod .. " + SHIFT + Print", hl.dsp.exec_cmd("uwsm app -- ~/.local/bin/screenshot-window"))
 hl.bind("CTRL + Print", hl.dsp.exec_cmd("~/.local/bin/screenshot-copy"))
 
+-- Grabación de pantalla (la misma tecla inicia y detiene)
+hl.bind(mainMod .. " + CTRL + R", hl.dsp.exec_cmd("uwsm app -- ~/.local/bin/screenrecord pantalla"))
+hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("uwsm app -- ~/.local/bin/screenrecord area"))
+
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })

@@ -43,6 +43,7 @@ packages=(
     grim
     slurp
     satty
+    gpu-screen-recorder
     network-manager-applet
     pavucontrol
     brightnessctl

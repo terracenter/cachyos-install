@@ -13,6 +13,9 @@
 #   CAPTURAS_NOTIFICAR 1 avisa con notify-send                        (1)
 #   CAPTURAS_RETRASO   segundos de espera antes de capturar           (0)
 #   CAPTURAS_DESPUES   comando opcional; recibe la ruta del archivo   (vacío)
+#   GRABACIONES_AUDIO  fuente de audio de gpu-screen-recorder         (default_output; "" sin audio)
+#   GRABACIONES_FPS / GRABACIONES_CALIDAD / GRABACIONES_FORMATO       (60 / very_high / mp4)
+#   GRABACIONES_EXTRA  opciones extra para gpu-screen-recorder        (vacío)
 
 # Valores por defecto; una variable de entorno ya definida los reemplaza (útil para una captura puntual).
 : "${CAPTURAS_SUBDIR:=Screenshots}"
@@ -24,6 +27,12 @@
 : "${CAPTURAS_NOTIFICAR:=1}"
 : "${CAPTURAS_RETRASO:=0}"
 : "${CAPTURAS_DESPUES:=}"
+# Grabación (gpu-screen-recorder): audio del sistema por defecto; "default_output|default_input" suma el micrófono; "" = sin audio.
+: "${GRABACIONES_AUDIO=default_output}"
+: "${GRABACIONES_FPS:=60}"
+: "${GRABACIONES_CALIDAD:=very_high}"
+: "${GRABACIONES_FORMATO:=mp4}"
+: "${GRABACIONES_EXTRA:=}"
 
 CAPTURAS_CONF="${CAPTURAS_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/capturas/capturas.conf}"
 # shellcheck source=/dev/null
