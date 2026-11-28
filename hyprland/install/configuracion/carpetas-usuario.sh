@@ -19,10 +19,21 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "$SCRIPT_DIR/../basico/helpers.sh"
 # shellcheck source=../../../lib/idioma.sh
 source "$SCRIPT_DIR/../../../lib/idioma.sh"
+# shellcheck source=../../../lib/paquetes.sh
+source "$SCRIPT_DIR/../../../lib/paquetes.sh"
 
 show_script_version "Carpetas del usuario en el idioma del sistema" "${BASH_SOURCE[0]}"
 
 [[ $EUID -ne 0 ]] || die "Ejecuta este modulo como usuario normal."
+# La herramienta oficial; si falta se instala con el instalador estándar (paru tras la base).
+if ! command -v xdg-user-dirs-update > /dev/null 2>&1; then
+    if [[ -n "${CARPETAS_DRY_RUN:-}" ]]; then
+        info "[simulacion] se instalaria xdg-user-dirs"
+        exit 0
+    else
+        pkg_install xdg-user-dirs
+    fi
+fi
 require_command xdg-user-dirs-update
 
 CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"

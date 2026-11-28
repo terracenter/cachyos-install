@@ -189,11 +189,34 @@ caso "sin user-dirs.dirs: termina bien" 0 "$(modulo)"
 caso "sin user-dirs.dirs: deja crear las carpetas a la herramienta oficial con el idioma del sistema" \
     "xdg-user-dirs-update LC_ALL=es_VE.UTF-8" "$(grep '^xdg-user-dirs-update' "$DIR/log")"
 
+# ── Falta xdg-user-dirs: se instala con paru (el gestor tras la base) y sigue ─
+escenario 'es_VE.UTF-8' 'es_VE.utf8'
+mkdir -p "$DIR/guardado"
+mv "$BIN/xdg-user-dirs-update" "$DIR/guardado/"
+printf '#!/usr/bin/env bash\necho "paru $*" >> "$PRUEBA_DIR/log"\nmv "$PRUEBA_DIR/guardado/xdg-user-dirs-update" "$PRUEBA_DIR/bin/"\n' > "$BIN/paru"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/pacman"
+chmod +x "$BIN/paru" "$BIN/pacman"
+echo c > "$HOME/Documents/p.txt"
+caso "sin xdg-user-dirs: termina bien" 0 "$(modulo)"
+caso "sin xdg-user-dirs: lo instala con paru --needed" "paru -S --needed --noconfirm xdg-user-dirs" "$(grep '^paru' "$DIR/log")"
+caso "sin xdg-user-dirs: después mueve las carpetas" "c" "$(cat "$HOME/Documentos/p.txt" 2> /dev/null)"
+mv "$DIR/guardado/xdg-user-dirs-update" "$BIN/" 2> /dev/null || true
+escenario 'es_VE.UTF-8' 'es_VE.utf8'
+mv "$BIN/xdg-user-dirs-update" "$DIR/guardado/"
+caso "sin xdg-user-dirs en simulación: no instala nada y termina bien" 0 "$(CARPETAS_DRY_RUN=1 modulo)"
+caso "sin xdg-user-dirs en simulación: paru no se llamó" 0 "$(grep -c '^paru' "$DIR/log")"
+mv "$DIR/guardado/xdg-user-dirs-update" "$BIN/"
+rm -f "$BIN/paru" "$BIN/pacman"
+
 # ── Root: se niega ───────────────────────────────────────────────────────────
 if [[ $EUID -eq 0 ]]; then
     escenario 'es_VE.UTF-8' 'es_VE.utf8'
     caso "root: el módulo falla" 1 "$(modulo)"
 fi
+
+# ── Cableado: el instalador de escritorio lo corre justo después de idioma.sh ─
+orden=$(grep -oE 'CONFIG_DIR/(idioma|carpetas-usuario)\.sh' "$AQUI/install-hyprland-desktop.sh" | tr '\n' ' ')
+caso "install-hyprland-desktop.sh: idioma.sh y luego carpetas-usuario.sh" "CONFIG_DIR/idioma.sh CONFIG_DIR/carpetas-usuario.sh " "$orden"
 
 echo "TOTAL $TOTAL casos, $FALLOS fallos"
 ((FALLOS == 0))

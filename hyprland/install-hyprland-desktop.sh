@@ -43,6 +43,7 @@ main() {
     run_module "$CONFIG_DIR/sddm.sh"
     run_module "$CONFIG_DIR/grub.sh"
     run_module "$CONFIG_DIR/idioma.sh"
+    run_module "$CONFIG_DIR/carpetas-usuario.sh"
 
     header "Hyprland base instalado"
     info "La instalacion de aplicaciones opcionales se realiza por separado."
