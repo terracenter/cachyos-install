@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Prueba de que los módulos de apps de Hyprland y apps/install-apps.sh instalan por pkg_install
+# (paquete + su paquete de idioma). Uso, desde la raíz del repositorio: bash hyprland/probar-pkg-install.sh
+# Los módulos reales se cargan con `source`; solo se simulan sudo, pacman, paru, systemctl, lspci y groups.
+# Imprime PASS o FAIL por caso y, al final, TOTAL con la cuenta.
+set -u
+export LC_ALL=C.UTF-8
+AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RAIZ="$(cd "$AQUI/.." && pwd)"
+DIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$DIR"' EXIT
+LOG="$DIR/log"
+HOME="$DIR/home"
+mkdir -p "$HOME"
+
+# ── Caso estático: no queda ninguna instalación directa en los módulos ───────
+TOTAL=0
+FALLOS=0
+caso() { # nombre esperado obtenido
+    TOTAL=$((TOTAL + 1))
+    if [[ "$2" == "$3" ]]; then
+        echo "PASS $1"
+    else
+        FALLOS=$((FALLOS + 1))
+        echo "FAIL $1"
+        echo "     esperado: $(printf '%s' "$2" | tr '\n' ' ')"
+        echo "     obtenido: $(printf '%s' "$3" | tr '\n' ' ')"
+    fi
+}
+# Módulos que instalan paquetes (firewall-nftable.sh no los instala el flujo; ver CHANGELOG).
+MODULOS=(
+    hyprland/install/basico/core.sh
+    hyprland/install/configuracion/sddm.sh
+    hyprland/install/configuracion/monitores.sh
+    hyprland/install/configuracion/audio.sh
+    hyprland/install/apps/guis.sh
+    hyprland/install/apps/navegadores.sh
+    hyprland/install/apps/shell-tools.sh
+    hyprland/install/apps/gaming.sh
+    hyprland/install/apps/vms-pdfs.sh
+    hyprland/install/apps/dev-tools.sh
+    hyprland/install/apps/terminal-neovim.sh
+)
+directas=""
+for m in "${MODULOS[@]}"; do
+    # una instalación directa es `pacman -S…` o `paru -S…` al inicio de línea o tras sudo (el -Sy de multilib no cuenta)
+    if grep -Eq '^[[:space:]]*(sudo[[:space:]]+)?(pacman|paru|yay)[[:space:]]+-S([^y]|$)' "$RAIZ/$m"; then directas+="$m "; fi
+done
+caso "ningún módulo instala con pacman/paru directo" "" "$directas"
+sin_lib=""
+for m in "${MODULOS[@]}"; do
+    grep -Eq 'pkg_install' "$RAIZ/$m" || sin_lib+="$m "
+done
+caso "todos los módulos usan pkg_install" "" "$sin_lib"
+caso "install-hyprland-apps.sh carga helpers y la librería" "2" \
+    "$(grep -cE '^source .*(helpers|paquetes)\.sh' "$RAIZ/hyprland/install-hyprland-apps.sh")"
+caso "apps/install-apps.sh ya no tiene su propio paru -S" "0" "$(grep -cE '^[[:space:]]*paru -S' "$RAIZ/apps/install-apps.sh")"
+
+# ── Lo simulado ──────────────────────────────────────────────────────────────
+REPO=(
+    firefox firefox-i18n-es-es libreoffice-fresh libreoffice-fresh-es hunspell hunspell-es_ve
+    man-pages man-pages-es google-chrome zen-browser-bin ripgrep alacritty steam lutris
+    github-cli neovim lazygit cups qemu-full evince evince-i18n-es
+)
+INSTALLED=()
+sudo() { if [[ "$1" == pacman ]]; then "$@"; else echo "sudo $*" >> "$LOG"; fi; }
+pacman() {
+    echo "pacman $*" >> "$LOG"
+    case "$1" in
+        -Slq) printf '%s\n' "${REPO[@]}" ;;
+        -Qq) ((${#INSTALLED[@]})) && printf '%s\n' "${INSTALLED[@]}"; return 0 ;;
+        -S) local a; for a in "$@"; do [[ "$a" == -* || "$a" == -S ]] || INSTALLED+=("$a"); done ;;
+    esac
+    return 0
+}
+paru() {
+    echo "paru $*" >> "$LOG"
+    local a; for a in "$@"; do [[ "$a" == -* || "$a" == -S ]] || INSTALLED+=("$a"); done
+    return 0
+}
+systemctl() { echo "systemctl $*" >> "$LOG"; }
+lspci() { :; }
+groups() { echo "gamemode"; }
+export -f sudo pacman paru systemctl lspci groups 2> /dev/null
+
+# shellcheck source=hyprland/install/basico/helpers.sh
+source "$RAIZ/hyprland/install/basico/helpers.sh"
+# shellcheck source=lib/paquetes.sh
+source "$RAIZ/lib/paquetes.sh"
+printf 'LANG=es_VE.UTF-8\n' > "$DIR/locale.conf"
+export IDIOMA_LOCALE_CONF="$DIR/locale.conf"
+
+# Cada módulo se carga igual que install-hyprland-apps.sh: con `source`, dentro de una tubería.
+for m in terminal-neovim shell-tools dev-tools navegadores guis vms-pdfs gaming; do
+    : > "$LOG"
+    INSTALLED=()
+    # shellcheck disable=SC1090
+    (source "$RAIZ/hyprland/install/apps/$m.sh") > "$DIR/salida-$m" 2>&1
+    caso "apps/$m.sh: termina bien" 0 "$?"
+    caso "apps/$m.sh: el instalador de paquetes se invocó con --needed" "ok" \
+        "$(grep -Eq '^(pacman|paru) -S --needed --noconfirm' "$LOG" && echo ok || echo no)"
+done
+
+# Un módulo de punta a punta: instala el paquete y su idioma, en ese orden
+: > "$LOG"
+INSTALLED=()
+(source "$RAIZ/hyprland/install/apps/navegadores.sh") > /dev/null 2>&1
+caso "navegadores: paru instala google-chrome y zen-browser-bin" "paru -S --needed --noconfirm google-chrome zen-browser-bin" "$(grep '^paru' "$LOG")"
+
+# El flujo de pkg_install que usan core, audio, sddm y monitores (sus módulos hacen más que instalar)
+: > "$LOG"
+INSTALLED=()
+pkg_install pipewire firefox libreoffice-fresh > /dev/null
+caso "pkg_install con locale es_VE: paquete + idioma de lo instalado" \
+    "pipewire firefox libreoffice-fresh firefox-i18n-es-es libreoffice-fresh-es" "${INSTALLED[*]}"
+
+# ── apps/install-apps.sh: su paru_install pasa por pkg_install con --skipreview ──
+: > "$LOG"
+INSTALLED=()
+trozo=$(sed -n '/^paru_install() {/,/^}/p' "$RAIZ/apps/install-apps.sh")
+eval "$trozo"
+info() { :; }
+paru_install firefox hunspell > /dev/null
+caso "install-apps.sh: paru con --skipreview" "paru -S --needed --noconfirm --skipreview firefox hunspell" "$(grep '^paru' "$LOG")"
+caso "install-apps.sh: completa el idioma" "firefox hunspell firefox-i18n-es-es hunspell-es_ve" "${INSTALLED[*]}"
+paru_install > /dev/null
+caso "install-apps.sh: sin paquetes → 0" 0 "$?"
+
+echo "TOTAL $TOTAL casos, $FALLOS fallos"
+((FALLOS == 0))

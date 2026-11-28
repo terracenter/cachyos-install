@@ -2,7 +2,7 @@
 step "Instalando Aplicaciones GUI (Ofimática, Media, Impresoras)..."
 
 # Usar paru para TODO, asegurando que tanto paquetes oficiales como AUR se instalen
-paru -S --needed --noconfirm \
+pkg_install --aur \
     libreoffice-fresh xournalpp pinta gnome-calculator \
     cups cups-browsed cups-filters cups-pdf system-config-printer \
     grim slurp satty gpu-screen-recorder obs-studio \

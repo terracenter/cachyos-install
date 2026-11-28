@@ -8,6 +8,12 @@ CACHY_INSTALL="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export CACHY_INSTALL
 export CACHY_LOG="$CACHY_INSTALL/install-hyprland-apps.log"
 
+# Los modulos de apps usan step/ok/warn (helpers) y pkg_install (paquete + su paquete de idioma).
+# shellcheck source=install/basico/helpers.sh
+source "$CACHY_INSTALL/install/basico/helpers.sh"
+# shellcheck source=../lib/paquetes.sh
+source "$CACHY_INSTALL/../lib/paquetes.sh"
+
 run_logged() {
   local script_path="$1"
   if [[ ! -f "$script_path" ]]; then

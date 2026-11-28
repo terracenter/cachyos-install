@@ -5,6 +5,8 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=helpers.sh
 source "$SCRIPT_DIR/helpers.sh"
+# shellcheck source=../../../lib/paquetes.sh
+source "$SCRIPT_DIR/../../../lib/paquetes.sh"
 
 show_script_version "Hyprland Core" "${BASH_SOURCE[0]}"
 
@@ -52,6 +54,6 @@ packages=(
     papirus-icon-theme
 )
 
-sudo pacman -S --needed --noconfirm "${packages[@]}"
+pkg_install "${packages[@]}"
 
 ok "Nucleo minimo de Hyprland instalado"

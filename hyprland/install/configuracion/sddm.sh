@@ -4,6 +4,8 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "$SCRIPT_DIR/../basico/helpers.sh"
+# shellcheck source=../../../lib/paquetes.sh
+source "$SCRIPT_DIR/../../../lib/paquetes.sh"
 
 show_script_version "SDDM para Hyprland" "${BASH_SOURCE[0]}"
 
@@ -11,7 +13,7 @@ show_script_version "SDDM para Hyprland" "${BASH_SOURCE[0]}"
 
 step "Instalando y habilitando SDDM"
 
-paru -S --needed --noconfirm \
+pkg_install --aur \
     sddm \
     xorg-server \
     sddm-astronaut-theme \

@@ -17,11 +17,11 @@ pkgs=(lib32-mesa)
 [[ $gpus =~ "Radeon" ]] && pkgs+=(lib32-vulkan-radeon)
 [[ $gpus =~ "Intel" ]]  && pkgs+=(lib32-vulkan-intel)
 
-sudo pacman -S --needed --noconfirm "${pkgs[@]}"
+pkg_install "${pkgs[@]}"
 
 # 3. Herramientas Core de Gaming (Optimizaciones y Launchers nativos)
-sudo pacman -S --needed --noconfirm steam wine-staging winetricks lutris moonlight-qt bluez bluez-utils
-paru -S --needed --noconfirm gamemode mangohud protonup-qt heroic-games-launcher-bin retroarch
+pkg_install steam wine-staging winetricks lutris moonlight-qt bluez bluez-utils
+pkg_install --aur gamemode mangohud protonup-qt heroic-games-launcher-bin retroarch
 
 # 4. Configurar Grupo Gamemode
 if ! groups "$USER" | grep -qw gamemode; then
