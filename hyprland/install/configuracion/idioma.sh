@@ -27,14 +27,6 @@ ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d/50-idioma"
 HYPR_DIR="$HOME/.config/hypr"
 LUA_FILE="$HYPR_DIR/modules/idioma.lua"
 
-# locale -a escribe es_VE.utf8; se compara sin signos y en minúsculas.
-locale_generado() {
-    local quiero hay
-    quiero=$(printf '%s' "$1" | tr -cd 'a-zA-Z0-9' | tr '[:upper:]' '[:lower:]')
-    hay=" $(locale -a 2> /dev/null | tr -cd 'a-zA-Z0-9\n' | tr '[:upper:]' '[:lower:]' | tr '\n' ' ') "
-    [[ "$hay" == *" $quiero "* ]]
-}
-
 # Activa la línea del locale en locale.gen (o la agrega) y corre locale-gen.
 generar_locale() {
     local loc="$1" charset re
@@ -60,12 +52,12 @@ case "${loc%%.*}" in
         ;;
 esac
 
-if locale_generado "$loc"; then
+if idioma_locale_generado "$loc"; then
     info "Locale $loc ya generado."
 else
     info "Generando el locale $loc."
     generar_locale "$loc"
-    locale_generado "$loc" || die "El locale $loc no aparece en 'locale -a' tras generarlo."
+    idioma_locale_generado "$loc" || die "El locale $loc no aparece en 'locale -a' tras generarlo."
     ok "Locale $loc generado"
 fi
 

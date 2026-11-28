@@ -66,6 +66,14 @@ idioma_locale() {
     printf '%s\n' "$v"
 }
 
+# Devuelve 0 si el locale está generado en el sistema. locale -a escribe es_VE.utf8; se compara sin signos y en minúsculas.
+idioma_locale_generado() {
+    local quiero hay
+    quiero=$(printf '%s' "$1" | tr -cd 'a-zA-Z0-9' | tr '[:upper:]' '[:lower:]')
+    hay=" $(locale -a 2> /dev/null | tr -cd 'a-zA-Z0-9\n' | tr '[:upper:]' '[:lower:]' | tr '\n' ' ') "
+    [[ "$hay" == *" $quiero "* ]]
+}
+
 # Deja IDIOMA_LL e IDIOMA_CC (minúsculas) a partir de un locale. Devuelve 1 si no hay nada que traducir
 # (inglés, C, POSIX, vacío o un formato que no se reconoce).
 # shellcheck disable=SC2120 # el argumento es opcional: sin él usa el locale del sistema
