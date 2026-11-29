@@ -40,6 +40,7 @@ MODULOS=(
     hyprland/install/apps/vms-pdfs.sh
     hyprland/install/apps/dev-tools.sh
     hyprland/install/apps/terminal-neovim.sh
+    hyprland/install/apps/yubikey.sh
 )
 directas=""
 for m in "${MODULOS[@]}"; do
@@ -94,7 +95,7 @@ _idioma_es_root() { return 1; }
 _idioma_tiene_paru() { return 0; }
 
 # Cada módulo se carga igual que install-hyprland-apps.sh: con `source`, dentro de una tubería.
-for m in terminal-neovim shell-tools dev-tools navegadores guis vms-pdfs gaming; do
+for m in terminal-neovim shell-tools dev-tools navegadores guis vms-pdfs gaming yubikey; do
     : > "$LOG"
     INSTALLED=()
     # shellcheck disable=SC1090
@@ -103,6 +104,27 @@ for m in terminal-neovim shell-tools dev-tools navegadores guis vms-pdfs gaming;
     caso "apps/$m.sh: el instalador de paquetes se invocó con --needed" "ok" \
         "$(grep -Eq '^(pacman|paru) -S --needed --noconfirm' "$LOG" && echo ok || echo no)"
 done
+
+# YubiKey: paquetes de smartcard/FIDO, Authenticator desde el AUR, pcscd.socket y aviso de la copia manual
+: > "$LOG"
+INSTALLED=()
+# shellcheck source=/dev/null
+(source "$RAIZ/hyprland/install/apps/yubikey.sh") > "$DIR/salida-yubikey" 2>&1
+caso "yubikey: paru instala smartcard, FIDO y ykman" \
+    "paru -S --needed --noconfirm pcsclite ccid libfido2 yubikey-manager yubikey-personalization" \
+    "$(grep -E '^paru .* pcsclite' "$LOG")"
+caso "yubikey: Authenticator sale del AUR (yubico-authenticator-bin)" \
+    "paru -S --needed --noconfirm yubico-authenticator-bin" "$(grep -E '^paru .* yubico-authenticator-bin' "$LOG")"
+caso "yubikey: activa pcscd.socket (sin él Authenticator no ve la llave)" \
+    "sudo systemctl enable --now pcscd.socket" "$(grep 'pcscd.socket' "$LOG")"
+caso "yubikey: sin copia manual no avisa de ella" "0" "$(grep -c 'copia manual' "$DIR/salida-yubikey")"
+mkdir -p "$HOME/.local/share/com.yubico.yubioath"
+# shellcheck source=/dev/null
+(source "$RAIZ/hyprland/install/apps/yubikey.sh") > "$DIR/salida-yubikey" 2>&1
+caso "yubikey: con copia manual de Authenticator lo avisa" "1" "$(grep -c 'copia manual' "$DIR/salida-yubikey")"
+rm -r "$HOME/.local/share/com.yubico.yubioath"
+caso "install-hyprland-apps.sh carga el módulo yubikey" "1" \
+    "$(grep -c 'run_logged .*install/apps/yubikey.sh' "$RAIZ/hyprland/install-hyprland-apps.sh")"
 
 # Un módulo de punta a punta: instala el paquete y su idioma, en ese orden
 : > "$LOG"

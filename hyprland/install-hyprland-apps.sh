@@ -45,4 +45,7 @@ run_logged "$CACHY_INSTALL/install/apps/guis.sh"
 run_logged "$CACHY_INSTALL/install/apps/gaming.sh"
 run_logged "$CACHY_INSTALL/install/apps/vms-pdfs.sh"
 
+# 4. Seguridad: YubiKey y Yubico Authenticator
+run_logged "$CACHY_INSTALL/install/apps/yubikey.sh"
+
 echo "Instalación de aplicaciones completada con éxito." | tee -a "$CACHY_LOG"
