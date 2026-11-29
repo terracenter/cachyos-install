@@ -189,5 +189,42 @@ caso "screenrecord: GRABACIONES_* cambian audio, fps, formato y opciones extra" 
     "$(grep -cE '^gsr -w eDP-1 -f 30 -q very_high -c mkv -cursor no -o .*\.mkv$' "$LOG")"
 HYPR_JSON="$HYPR_MON" bash "$BIN/screenrecord.sh" > /dev/null 2>&1
 
+# ── Menú de combinaciones de teclas (rofi) ──────────────────────────────────
+APARIENCIA="$AQUI/install/configuracion/apariencia.sh"
+# shellcheck disable=SC2016  # las comillas simples son a propósito: se busca texto literal con $
+caso "combinaciones-menu: apariencia.sh lo instala en ~/.local/bin" "1" \
+    "$(grep -c 'install -Dm755 "$source_dir/bin/combinaciones-menu.sh" "$bin_dir/combinaciones-menu"' "$APARIENCIA")"
+caso "combinaciones-menu: Super + F1 lo abre desde keybindings.lua" "1" \
+    "$(grep -c 'F1", hl.dsp.exec_cmd("uwsm app -- ~/.local/bin/combinaciones-menu")' "$HOTKEYS")"
+lista=$(bash "$BIN/combinaciones-menu.sh" --lista)
+for esperado in \
+    '[Capturas] Print — ' '[Capturas] Super + Print — ' '[Capturas] Super + Shift + Print — ' '[Capturas] Ctrl + Print — ' \
+    '[Grabación] Super + Ctrl + R — Grabar la pantalla activa' '[Grabación] Super + Shift + R — Grabar un área'; do
+    caso "combinaciones-menu: lista «${esperado% — *}»" "1" "$(grep -cF -- "$esperado" <<< "$lista")"
+done
+# Cada hl.bind de keybindings.lua (salvo el bucle de espacios de trabajo) debe estar en la lista.
+# shellcheck disable=SC2016  # el patrón de sed lleva \$ literal
+combos_lua=$(sed -n '/^cat > "\$modules_dir\/keybindings.lua"/,/^LUA$/p' "$HOTKEYS" | awk '
+    /^hl\.bind\(/ {
+        s = $0; sub(/^hl\.bind\(/, "", s); principal = 0
+        if (sub(/^mainMod \.\. "/, "", s)) principal = 1; else sub(/^"/, "", s)
+        sub(/".*/, "", s); if (s ~ /\+ $/) next
+        print (principal ? "SUPER" : "") s }')
+combos_menu=$(sed -E 's/^\[[^]]*\] (.*) — .*$/\1/' <<< "$lista" | awk -F/ '{
+    pref = $1; sub(/[^ ]+$/, "", pref)
+    for (i = 1; i <= NF; i++) print (i == 1 ? $i : pref $i) }' | tr '[:upper:]' '[:lower:]' | sed 's/^super + clic izquierdo$/super + mouse:272/; s/^super + clic derecho$/super + mouse:273/')
+faltan=""
+while IFS= read -r c; do
+    [[ -n "$c" ]] || continue
+    # Lua escribe "SUPER + SHIFT + Print"; la lista "Super + Shift + Print": se comparan sin distinguir mayúsculas.
+    grep -qixF -- "$c" <<< "$combos_menu" || faltan+="$c; "
+done <<< "$combos_lua"
+caso "combinaciones-menu: toda combinación de keybindings.lua aparece en la lista" "" "$faltan"
+caso "combinaciones-menu: keybindings.lua tiene combinaciones que comparar" "1" "$([[ $(wc -l <<< "$combos_lua") -ge 20 ]] && echo 1 || echo 0)"
+# Cancelar con Esc en rofi no es un error.
+rofi() { return 1; }
+export -f rofi
+caso "combinaciones-menu: Esc en rofi sale con 0" "0" "$(bash "$BIN/combinaciones-menu.sh" > /dev/null 2>&1; echo $?)"
+
 echo "TOTAL $TOTAL casos, $FALLOS fallos"
 ((FALLOS == 0))
