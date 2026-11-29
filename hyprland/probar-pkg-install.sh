@@ -123,8 +123,30 @@ mkdir -p "$HOME/.local/share/com.yubico.yubioath"
 (source "$RAIZ/hyprland/install/apps/yubikey.sh") > "$DIR/salida-yubikey" 2>&1
 caso "yubikey: con copia manual de Authenticator lo avisa" "1" "$(grep -c 'copia manual' "$DIR/salida-yubikey")"
 rm -r "$HOME/.local/share/com.yubico.yubioath"
-caso "install-hyprland-apps.sh carga el módulo yubikey" "1" \
-    "$(grep -c 'run_logged .*install/apps/yubikey.sh' "$RAIZ/hyprland/install-hyprland-apps.sh")"
+
+# Selección de módulos de install-hyprland-apps.sh: se copia el instalador real a un árbol de prueba
+# cuyos módulos solo anotan su nombre, así se comprueba qué módulos corre cada llamada.
+FAKE="$DIR/fake"
+mkdir -p "$FAKE/hyprland/install/basico" "$FAKE/hyprland/install/apps" "$FAKE/lib"
+cp "$RAIZ/hyprland/install-hyprland-apps.sh" "$FAKE/hyprland/"
+: > "$FAKE/hyprland/install/basico/helpers.sh"
+: > "$FAKE/lib/paquetes.sh"
+for m in terminal-neovim shell-tools dev-tools ia navegadores guis vms-pdfs gaming yubikey; do
+    printf 'echo "MODULO %s"\n' "$m" > "$FAKE/hyprland/install/apps/$m.sh"
+done
+apps() { bash "$FAKE/hyprland/install-hyprland-apps.sh" "$@" 2> /dev/null | grep '^MODULO ' | sed 's/^MODULO //' | tr '\n' ' '; }
+caso "apps sin argumentos: instala los 7 módulos base" \
+    "terminal-neovim shell-tools dev-tools ia navegadores guis vms-pdfs " "$(apps)"
+caso "apps sin argumentos: no instala gaming" "0" "$(apps | grep -c gaming)"
+caso "apps sin argumentos: no instala yubikey" "0" "$(apps | grep -c yubikey)"
+caso "apps yubikey: instala solo yubikey" "yubikey " "$(apps yubikey)"
+caso "apps gaming: instala solo gaming" "gaming " "$(apps gaming)"
+caso "apps dev-tools yubikey: respeta el orden pedido" "dev-tools yubikey " "$(apps dev-tools yubikey)"
+bash "$FAKE/hyprland/install-hyprland-apps.sh" yubikey nombre-mal > "$DIR/salida-apps" 2>&1
+caso "apps con módulo desconocido: sale con código 2" "2" "$?"
+caso "apps con módulo desconocido: no instala nada" "0" "$(grep -c '^MODULO ' "$DIR/salida-apps")"
+printf 'false\n' > "$FAKE/hyprland/install/apps/dev-tools.sh"
+caso "apps: si un módulo falla, aborta y no sigue con los demás" "terminal-neovim shell-tools " "$(apps)"
 
 # Un módulo de punta a punta: instala el paquete y su idioma, en ese orden
 : > "$LOG"
