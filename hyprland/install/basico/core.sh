@@ -47,6 +47,7 @@ packages=(
     network-manager-applet
     pavucontrol
     brightnessctl
+    cmatrix
     playerctl
     jq
     socat

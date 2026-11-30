@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Menu Rofi "Pantalla y energia" para Hyprland.
-# Escribe ~/.config/hypr/hypridle.conf y reinicia hypridle.
+# Escribe ~/.config/hypr/hypridle.conf y reinicia hypridle. Orden de lo que pasa al estar inactivo:
+# baja el brillo -> protector de pantalla (screensaver, cmatrix) -> bloqueo -> pantalla apagada -> suspender.
 # Sin argumentos abre el menu; con --render solo escribe la configuracion
 # (lo usa el instalador, que corre sin sesion grafica).
 set -Eeuo pipefail
@@ -9,8 +10,11 @@ hypr_dir="${IDLE_HYPR_DIR:-$HOME/.config/hypr}"
 state_dir="$hypr_dir/idle"
 conf="$hypr_dir/hypridle.conf"
 power_state="${IDLE_POWER_STATE:-/sys/power/state}"
+backlight_dir="${IDLE_BACKLIGHT_DIR:-/sys/class/backlight}"
 mark='# Generado por idle-settings. Para cambiarlo usa el menu Pantalla y energia.'
 
+dim_min=2
+saver_min=4
 lock_min=10
 action=Ninguna
 action_min=30
@@ -22,6 +26,10 @@ read_value() {
 }
 
 load_state() {
+    dim_min=$(read_value "$state_dir/dim_min" 2)
+    [[ $dim_min =~ ^[0-9]+$ ]] || dim_min=2
+    saver_min=$(read_value "$state_dir/saver_min" 4)
+    [[ $saver_min =~ ^[0-9]+$ ]] || saver_min=4
     lock_min=$(read_value "$state_dir/lock_min" 10)
     [[ $lock_min =~ ^[0-9]+$ ]] || lock_min=10
     action=$(read_value "$state_dir/action" Ninguna)
@@ -32,6 +40,8 @@ load_state() {
 
 save_state() {
     mkdir -p "$state_dir"
+    printf '%s\n' "$dim_min" > "$state_dir/dim_min"
+    printf '%s\n' "$saver_min" > "$state_dir/saver_min"
     printf '%s\n' "$lock_min" > "$state_dir/lock_min"
     printf '%s\n' "$action" > "$state_dir/action"
     printf '%s\n' "$action_min" > "$state_dir/action_min"
@@ -43,6 +53,7 @@ conf_is_ours() {
 
 render_conf() {
     local lock_sec=$(( lock_min * 60 )) action_sec=0 dpms_sec=0 action_cmd=''
+    local dim_sec=0 saver_sec=0 limit=0 saver_cmd=screensaver
     case "$action" in
         Suspender) action_cmd='systemctl suspend' ;;
         Hibernar) action_cmd='systemctl hibernate' ;;
@@ -57,6 +68,28 @@ render_conf() {
         fi
     fi
 
+    # El protector y el brillo reducido van antes que el bloqueo y que la acción de energía, en orden
+    # creciente. Un tiempo que no cumple ese orden se omite (el menú avisa al elegirlo).
+    for limit_candidate in $lock_sec $action_sec; do
+        if [[ $limit_candidate -gt 0 && ( $limit -eq 0 || $limit_candidate -lt $limit ) ]]; then
+            limit=$limit_candidate
+        fi
+    done
+    if [[ $saver_min -gt 0 ]]; then
+        saver_sec=$(( saver_min * 60 ))
+        if [[ $limit -gt 0 && $saver_sec -ge $limit ]]; then saver_sec=0; fi
+    fi
+    if [[ $dim_min -gt 0 && -n $(ls -A "$backlight_dir" 2>/dev/null) ]]; then
+        dim_sec=$(( dim_min * 60 ))
+        if [[ $saver_sec -gt 0 ]]; then
+            if [[ $dim_sec -ge $saver_sec ]]; then dim_sec=0; fi
+        elif [[ $limit -gt 0 && $dim_sec -ge $limit ]]; then
+            dim_sec=0
+        fi
+    fi
+    # El protector bloquea al terminar solo si el bloqueo automático está activo.
+    if [[ $lock_sec -gt 0 ]]; then saver_cmd='screensaver --bloquear'; fi
+
     mkdir -p "$hypr_dir"
     {
         printf '%s\n\n' "$mark"
@@ -69,6 +102,12 @@ render_conf() {
     after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({action = "on"})'
 }
 EOF_GENERAL
+        if [[ $dim_sec -gt 0 ]]; then
+            printf '\nlistener {\n    timeout = %s\n    on-timeout = brightnessctl -s set 10%%\n    on-resume = brightnessctl -r\n}\n' "$dim_sec"
+        fi
+        if [[ $saver_sec -gt 0 ]]; then
+            printf '\nlistener {\n    timeout = %s\n    on-timeout = %s\n    on-resume = pkill -x cmatrix\n}\n' "$saver_sec" "$saver_cmd"
+        fi
         if [[ $lock_sec -gt 0 ]]; then
             printf '\nlistener {\n    timeout = %s\n    on-timeout = loginctl lock-session\n}\n' "$lock_sec"
         fi
@@ -94,6 +133,10 @@ hibernate_supported() {
 
 to_minutes() {
     case "$1" in
+        '1 minuto') echo 1 ;;
+        '2 minutos') echo 2 ;;
+        '3 minutos') echo 3 ;;
+        '4 minutos') echo 4 ;;
         '5 minutos') echo 5 ;;
         '10 minutos') echo 10 ;;
         '15 minutos') echo 15 ;;
@@ -107,8 +150,8 @@ to_minutes() {
 }
 
 pick_time() {
-    printf '%s\n' '5 minutos' '10 minutos' '15 minutos' '20 minutos' '30 minutos' '60 minutos' '120 minutos' 'Nunca' \
-        | rofi -dmenu -i -p "$1" -theme-str 'window {width: 300px;} listview {lines: 8;}'
+    printf '%s\n' '1 minuto' '2 minutos' '3 minutos' '4 minutos' '5 minutos' '10 minutos' '15 minutos' '20 minutos' '30 minutos' '60 minutos' '120 minutos' 'Nunca' \
+        | rofi -dmenu -i -p "$1" -theme-str 'window {width: 300px;} listview {lines: 12;}'
 }
 
 pick_action() {
@@ -148,6 +191,28 @@ lock_choice=$(pick_time "Bloquear pantalla [actual: ${lock_min} min]") || exit 0
 new_lock=$(to_minutes "$lock_choice")
 [[ $new_lock -ge 0 ]] || exit 1
 
+saver_choice=$(pick_time "Protector de pantalla [actual: ${saver_min} min]") || exit 0
+new_saver=$(to_minutes "$saver_choice")
+[[ $new_saver -ge 0 ]] || exit 1
+if [[ $new_lock -gt 0 && $new_saver -ge $new_lock ]]; then
+    notify-send -u critical 'Pantalla y energia' \
+        "El protector de pantalla debe activarse antes del bloqueo (${new_lock} min)."
+    exit 1
+fi
+
+dim_choice=$(pick_time "Bajar el brillo [actual: ${dim_min} min]") || exit 0
+new_dim=$(to_minutes "$dim_choice")
+[[ $new_dim -ge 0 ]] || exit 1
+if [[ $new_dim -gt 0 ]]; then
+    dim_limit=$new_saver
+    [[ $dim_limit -gt 0 ]] || dim_limit=$new_lock
+    if [[ $dim_limit -gt 0 && $new_dim -ge $dim_limit ]]; then
+        notify-send -u critical 'Pantalla y energia' \
+            "El brillo debe bajar antes del protector de pantalla o del bloqueo (${dim_limit} min)."
+        exit 1
+    fi
+fi
+
 action_choice=$(pick_action "Accion de energia [actual: ${action}]") || exit 0
 new_action=Ninguna
 new_action_min=0
@@ -171,6 +236,8 @@ if [[ $new_action != Ninguna ]]; then
     fi
 fi
 
+dim_min=$new_dim
+saver_min=$new_saver
 lock_min=$new_lock
 action=$new_action
 action_min=$new_action_min
@@ -185,5 +252,11 @@ else
 fi
 if [[ $action != Ninguna ]]; then
     summary="$summary ${action} a los ${action_min} min."
+fi
+if [[ $saver_min -gt 0 ]]; then
+    summary="$summary Protector a los ${saver_min} min."
+fi
+if [[ $dim_min -gt 0 ]]; then
+    summary="$summary Brillo reducido a los ${dim_min} min."
 fi
 notify-send 'Pantalla y energia' "$summary"
