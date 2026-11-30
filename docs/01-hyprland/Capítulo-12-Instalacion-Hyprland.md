@@ -128,3 +128,52 @@ export LANG=es_VE.UTF-8
 ### Error común: una aplicación sigue en inglés
 
 Las aplicaciones que ya estaban abiertas conservan el entorno y las rutas con las que arrancaron. Cierra sesión y vuelve a entrar. En la validación en la laptop `le-fibex`, Firefox apareció en inglés tras iniciar sesión y pasó a español al cerrarlo por completo (todas las pestañas) y abrirlo de nuevo.
+
+## Login con YubiKey (módulos opcionales)
+
+Los módulos de la YubiKey no se instalan solos: hay que nombrarlos.
+
+| Módulo | Qué hace |
+|---|---|
+| `yubikey` | Instala `pcscd`, `ccid`, `libfido2`, `ykman` y Yubico Authenticator, y activa `pcscd.socket`. |
+| `yubikey-login` | Instala `pam-u2f`, registra la llave y agrega `pam_u2f` a `sudo`, `hyprlock` y `sddm`. |
+| `yubikey-bloqueo` | Crea la regla de udev que bloquea la pantalla al sacar la llave. |
+
+```bash
+bash hyprland/install-hyprland-apps.sh yubikey yubikey-login yubikey-bloqueo
+```
+
+### Cómo agrega la llave a PAM
+
+`lib/pam-u2f.sh` escribe una línea `auth ... pam_u2f.so cue origin=pam://cachyos-install appid=pam://cachyos-install`. La posición depende del modo, porque PAM ejecuta las líneas en orden:
+
+| Modo | Servicios | Posición | Resultado |
+|---|---|---|---|
+| `sufficient` | `sudo` | Antes de la primera línea `auth` | Llave **o** contraseña |
+| `required` | `hyprlock`, `sddm` | Después de la última línea `auth` (las `-auth` no cuentan) | Contraseña **y** llave |
+
+- Qué servicios van en `required` lo decide `PAMU2F_REQUERIDOS` (por defecto `hyprlock sddm`; vacío = todos en `sufficient`).
+- El `origin` y el `appid` son fijos porque `pam_u2f` usaría `pam://$HOSTNAME` y la laptop no tiene hostname estable. Deben ser los mismos al registrar (`pamu2fcfg`) y en PAM; si difieren, no autentica.
+- El registro queda en `~/.config/Yubico/u2f_keys`. Sin registro el módulo **no toca PAM**.
+- Antes de cambiar un archivo se guarda `/etc/pam.d/<servicio>.bak-cachyos-install` (una sola vez: la copia original se conserva).
+- Es idempotente: si el archivo ya está como lo dejaría el instalador, dice `ya tiene pam_u2f (<modo>)` y no escribe. Si un servicio estaba en otro modo, lo migra.
+- En SDDM las líneas `-auth optional` del llavero (`pam_gnome_keyring`, `pam_kwallet5`) quedan **después** de la llave.
+
+Al dejar un servicio en `required`, el instalador avisa cómo rescatarse: TTY (`Ctrl+Alt+F3`) y `bash hyprland/rescate-yubikey.sh`. El procedimiento completo está en el Capítulo 14, «Llave YubiKey: sudo, bloqueo y SDDM».
+
+### Validar
+
+```bash
+grep -c pam_u2f /etc/pam.d/sudo /etc/pam.d/hyprlock /etc/pam.d/sddm
+ls -l ~/.config/Yubico/u2f_keys /etc/udev/rules.d/90-yubikey-bloqueo.rules
+```
+
+Resultado esperado: `1` en cada archivo de PAM y los dos archivos listados.
+
+### Pruebas automáticas
+
+`hyprland/probar-pkg-install.sh` prueba los módulos con `/etc/pam.d` simulado, sin tocar el sistema: el orden de las líneas, los modos, la migración de `sufficient` a `required`, la idempotencia, el llavero de SDDM, el aviso de rescate y el script de rescate (restaura, no repite, sin copia, `sudo` que falla, sin sesión gráfica, líneas de 32 caracteres o menos).
+
+```bash
+bash hyprland/probar-pkg-install.sh
+```

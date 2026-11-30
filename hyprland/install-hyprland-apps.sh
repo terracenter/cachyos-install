@@ -29,20 +29,52 @@ run_logged() {
   fi
 }
 
-echo "Iniciando instalación de aplicaciones secundarias..." | tee -a "$CACHY_LOG"
+# Módulos de apps. Los base se instalan siempre que no pidas otros; los opcionales solo si los nombras.
+MODULOS_BASE=(terminal-neovim shell-tools dev-tools ia navegadores guis vms-pdfs)
+MODULOS_OPCIONALES=(gaming yubikey yubikey-login yubikey-bloqueo)
 
-# 1. Herramientas Core y Desarrollo
-run_logged "$CACHY_INSTALL/install/apps/terminal-neovim.sh"
-run_logged "$CACHY_INSTALL/install/apps/shell-tools.sh"
-run_logged "$CACHY_INSTALL/install/apps/dev-tools.sh"
-run_logged "$CACHY_INSTALL/install/apps/ia.sh"
+uso() {
+  cat << USO
+Uso: bash hyprland/install-hyprland-apps.sh [módulo ...]
+  Sin argumentos instala los módulos base: ${MODULOS_BASE[*]}
+  Con nombres instala solo esos módulos (base u opcionales), en el orden que los escribas.
+  Opcionales (solo se instalan si los nombras): ${MODULOS_OPCIONALES[*]}
+  Ejemplos:
+    bash hyprland/install-hyprland-apps.sh yubikey
+    bash hyprland/install-hyprland-apps.sh dev-tools yubikey
+    bash hyprland/install-hyprland-apps.sh yubikey yubikey-login yubikey-bloqueo
+USO
+}
 
-# 2. Navegadores y GUIs (con Google Chrome en vez de Chromium)
-run_logged "$CACHY_INSTALL/install/apps/navegadores.sh"
-run_logged "$CACHY_INSTALL/install/apps/guis.sh"
+es_modulo() {
+  local m
+  for m in "${MODULOS_BASE[@]}" "${MODULOS_OPCIONALES[@]}"; do
+    [[ "$1" == "$m" ]] && return 0
+  done
+  return 1
+}
 
-# 3. Gaming, VMs y Productividad
-run_logged "$CACHY_INSTALL/install/apps/gaming.sh"
-run_logged "$CACHY_INSTALL/install/apps/vms-pdfs.sh"
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  uso
+  exit 0
+fi
+
+SELECCION=("$@")
+(( ${#SELECCION[@]} > 0 )) || SELECCION=("${MODULOS_BASE[@]}")
+
+# Se valida todo antes de instalar nada: un nombre mal escrito no debe dejar la instalación a medias.
+for m in "${SELECCION[@]}"; do
+  if ! es_modulo "$m"; then
+    echo "ERROR: módulo desconocido: $m" >&2
+    uso >&2
+    exit 2
+  fi
+done
+
+echo "Iniciando instalación de aplicaciones secundarias: ${SELECCION[*]}" | tee -a "$CACHY_LOG"
+
+for m in "${SELECCION[@]}"; do
+  run_logged "$CACHY_INSTALL/install/apps/$m.sh"
+done
 
 echo "Instalación de aplicaciones completada con éxito." | tee -a "$CACHY_LOG"

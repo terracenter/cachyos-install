@@ -161,7 +161,7 @@ menu_hyprland() {
         sub_choice=$(whiptail --title "Entorno Hyprland (Wayland)" \
             --menu "Selecciona una opción:" 14 75 4 \
             "1" "Instalar Hyprland Base (Escritorio, nftables, Config)" \
-            "2" "Instalar Apps de Hyprland (Gaming, Navegadores, Dev)" \
+            "2" "Instalar Apps de Hyprland (Navegadores, Dev, Herramientas)" \
             "3" "Desinstalar Hyprland (Limpieza completa)" \
             "4" "Volver al menú principal" 3>&1 1>&2 2>&3) || return 0
 
@@ -186,9 +186,9 @@ menu_hyprland() {
                 ;;
             2)
                 require_script "$SCRIPT_DIR/hyprland/install-hyprland-apps.sh"
-                step "Instalando aplicaciones y gaming de Hyprland..."
+                step "Instalando aplicaciones base de Hyprland..."
                 if SKIP_SYSTEM_UPDATE=1 bash "$SCRIPT_DIR/hyprland/install-hyprland-apps.sh"; then
-                    whiptail --title "Éxito" --msgbox "Aplicaciones y gaming instalados correctamente." 8 60
+                    whiptail --title "Éxito" --msgbox "Aplicaciones base instaladas correctamente." 8 60
                 else
                     whiptail --title "Error" --msgbox "La instalación de aplicaciones no se completó." 8 60
                 fi

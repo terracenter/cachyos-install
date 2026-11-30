@@ -72,6 +72,21 @@ confirm-close-window
 
 ---
 
+### Seguridad y autenticación
+
+Módulos opcionales (se instalan solo si se nombran):
+
+```text
+yubikey            → pcscd, libfido2, ykman, Yubico Authenticator
+yubikey-login      → pam_u2f en sudo (sufficient), hyprlock y sddm (required)
+yubikey-bloqueo    → regla de udev: bloquea la sesión al sacar la llave
+rescate-yubikey.sh → restaura hyprlock y sddm si se pierde la llave (desde el TTY)
+```
+
+La lógica de PAM vive en `lib/pam-u2f.sh` (compartida, sin duplicar por escritorio). Uso y rescate: Capítulo 14. Instalación y pruebas: Capítulo 12.
+
+---
+
 ### Utilidades Compartidas
 
 Herramientas auditadas:
