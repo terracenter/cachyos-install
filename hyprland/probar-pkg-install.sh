@@ -163,6 +163,14 @@ caso "yubikey-login: sddm conserva la línea -auth opcional detrás de la llave"
 for s in sudo hyprlock sddm; do
     caso "yubikey-login: en $s la PRIMERA línea auth es la de la llave" "1" "$(awk '/^auth/ {print; exit}' "$PAMD/$s" | grep -c 'pam_u2f.so')"
 done
+# Modo B: el bloqueo de pantalla EXIGE la llave (required); sudo y sddm la aceptan como una vía más (sufficient)
+caso "yubikey-login: hyprlock lleva la llave en modo required" "auth        required    pam_u2f.so cue origin=pam://cachyos-install appid=pam://cachyos-install" \
+    "$(grep 'pam_u2f.so' "$PAMD/hyprlock")"
+caso "yubikey-login: hyprlock mantiene la contraseña (include login) DESPUÉS de la llave" "auth        include     login" \
+    "$(awk '/^auth/ {n++} n==2 {print; exit}' "$PAMD/hyprlock")"
+caso "yubikey-login: sudo y sddm quedan en sufficient" "2" "$(cat "$PAMD/sudo" "$PAMD/sddm" | grep -c '^auth  *sufficient  *pam_u2f.so')"
+caso "yubikey-login: sudo y sddm no tienen required" "0" "$(cat "$PAMD/sudo" "$PAMD/sddm" | grep -c 'required.*pam_u2f')"
+caso "yubikey-login: avisa del rescate por TTY cuando exige la llave" "1" "$(grep -c 'Ctrl+Alt+F3' "$DIR/salida-login")"
 
 # Segunda corrida: idempotente (no duplica ni toca las copias ni vuelve a pedir la llave)
 cp "$PAMD/sudo" "$DIR/sudo-1"
@@ -173,6 +181,25 @@ caso "yubikey-login: segunda corrida no cambia sudo" "0" "$(cmp -s "$PAMD/sudo" 
 caso "yubikey-login: segunda corrida no vuelve a registrar la llave" "0" "$(grep -c '^pamu2fcfg' "$LOG")"
 caso "yubikey-login: segunda corrida no sobrescribe la copia original" "0" "$(grep -c pam_u2f "$PAMD/sudo.bak-cachyos-install")"
 caso "yubikey-login: segunda corrida no hace sudo install" "0" "$(grep -c '^sudo install' "$LOG")"
+
+caso "yubikey-login: segunda corrida no cambia hyprlock (required)" "1" "$(grep -c '^auth  *required  *pam_u2f.so' "$PAMD/hyprlock")"
+
+# Migración: hyprlock ya configurado con la llave en sufficient (la versión anterior) pasa a required, sin duplicar
+cp "$PAMD/hyprlock.bak-cachyos-install" "$DIR/hyprlock-original"
+printf '# PAM configuration file for hyprlock\n\nauth        sufficient    pam_u2f.so cue origin=pam://cachyos-install appid=pam://cachyos-install\nauth        include     login\n' > "$PAMD/hyprlock"
+: > "$LOG"
+login
+caso "yubikey-login: migra hyprlock de sufficient a required" "1 0" \
+    "$(grep -c '^auth  *required  *pam_u2f.so' "$PAMD/hyprlock") $(grep -c '^auth  *sufficient  *pam_u2f.so' "$PAMD/hyprlock")"
+caso "yubikey-login: la migración deja una sola línea pam_u2f" "1" "$(grep -c 'pam_u2f.so' "$PAMD/hyprlock")"
+caso "yubikey-login: la migración conserva la copia original" "0" "$(cmp -s "$PAMD/hyprlock.bak-cachyos-install" "$DIR/hyprlock-original"; echo $?)"
+caso "yubikey-login: la migración avisa del cambio de modo" "1" "$(grep -c 'cambiando pam_u2f al modo required' "$DIR/salida-login")"
+
+# PAMU2F_REQUERIDOS vacío: todo en sufficient (la llave nunca es obligatoria)
+restaurar_pam; : > "$LOG"
+(PAMU2F_REQUERIDOS="" YUBIKEY_LOGIN_PAM_DIR="$PAMD" source "$RAIZ/hyprland/install/apps/yubikey-login.sh") > "$DIR/salida-login" 2>&1
+caso "yubikey-login: PAMU2F_REQUERIDOS vacío deja los tres en sufficient" "3" "$(cat "$PAMD/sudo" "$PAMD/hyprlock" "$PAMD/sddm" | grep -c '^auth  *sufficient  *pam_u2f.so')"
+caso "yubikey-login: PAMU2F_REQUERIDOS vacío no avisa de rescate" "0" "$(grep -c 'Ctrl+Alt+F3' "$DIR/salida-login")"
 
 # Solo un servicio (para validar de uno en uno en la laptop)
 restaurar_pam; : > "$LOG"

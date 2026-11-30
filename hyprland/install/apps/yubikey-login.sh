@@ -4,8 +4,11 @@
 # Qué hace, en orden:
 #   1. Instala pam-u2f.
 #   2. Registra tu llave (hay que TOCARLA cuando parpadee; hasta 3 intentos) en ~/.config/Yubico/u2f_keys. Sin registro NO toca PAM.
-#   3. Agrega `auth sufficient pam_u2f.so` a los servicios de PAM, con copia previa (*.bak-cachyos-install).
-# La contraseña sigue funcionando siempre: la llave es una vía más para entrar, no la única.
+#   3. Agrega pam_u2f a los servicios de PAM, con copia previa (*.bak-cachyos-install). Dos modos:
+#        sufficient (sudo, sddm): llave O contraseña. Nunca te deja fuera.
+#        required (hyprlock):     llave conectada y tocada Y contraseña. Sin la llave no se desbloquea.
+#      Qué servicios van en required: PAMU2F_REQUERIDOS (por defecto "hyprlock"; vacío = todos sufficient).
+# Rescate si la llave se pierde o se daña (hyprlock): el TTY (Ctrl+Alt+F3) usa `login`, que no lleva la llave.
 # Servicios por defecto: sudo hyprlock sddm. Para ir de uno en uno: YUBIKEY_LOGIN_SERVICIOS="sudo".
 # Para revertir un servicio: sudo cp /etc/pam.d/<servicio>.bak-cachyos-install /etc/pam.d/<servicio>
 # shellcheck source=lib/pam-u2f.sh
@@ -51,16 +54,20 @@ fi
 # ── PAM ──────────────────────────────────────────────────────────────────────
 for servicio in "${SERVICIOS_PAM[@]}"; do
   archivo="$PAM_DIR/$servicio"
+  modo="$(pamu2f_modo "$servicio")"
   if [[ ! -f "$archivo" ]]; then
     warn "No existe $archivo: se omite $servicio"
     continue
   fi
-  if pamu2f_configurado "$archivo"; then
-    ok "$servicio ya tiene pam_u2f"
+  if pamu2f_configurado "$archivo" "$modo"; then
+    ok "$servicio ya tiene pam_u2f ($modo)"
     continue
   fi
+  if pamu2f_tiene "$archivo"; then
+    step "$servicio: cambiando pam_u2f al modo $modo"
+  fi
   nuevo="$(mktemp)"
-  if ! pamu2f_insertar "$archivo" "$nuevo"; then
+  if ! pamu2f_insertar "$archivo" "$nuevo" "$modo"; then
     warn "$archivo no tiene ninguna línea auth: se omite $servicio"
     rm -f "$nuevo"
     continue
@@ -69,10 +76,13 @@ for servicio in "${SERVICIOS_PAM[@]}"; do
   [[ -e "$archivo.bak-cachyos-install" ]] || sudo cp -p "$archivo" "$archivo.bak-cachyos-install"
   sudo install -m 644 "$nuevo" "$archivo"
   rm -f "$nuevo"
-  if pamu2f_configurado "$archivo"; then
-    ok "$servicio: la llave ya entra (copia en $archivo.bak-cachyos-install)"
+  if pamu2f_configurado "$archivo" "$modo"; then
+    ok "$servicio: pam_u2f en modo $modo (copia en $archivo.bak-cachyos-install)"
+    if [[ "$modo" == required ]]; then
+      warn "$servicio exige la llave conectada Y tocada. Si la pierdes: TTY (Ctrl+Alt+F3), entra con tu contraseña y corre: sudo cp $archivo.bak-cachyos-install $archivo"
+    fi
   else
-    warn "$servicio: no se pudo comprobar pam_u2f en $archivo"
+    warn "$servicio: no se pudo comprobar pam_u2f ($modo) en $archivo"
   fi
 done
 
