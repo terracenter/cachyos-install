@@ -254,6 +254,60 @@ printf 'account include system-auth\n' > "$PAMD/hyprlock"
 caso "yubikey-login: archivo sin línea auth se omite con aviso" "1" "$(grep -c 'no tiene ninguna línea auth' "$DIR/salida-login")"
 caso "yubikey-login: archivo sin línea auth queda intacto" "account include system-auth" "$(cat "$PAMD/hyprlock")"
 
+# YubiKey rescate (rescate-yubikey.sh): devuelve hyprlock y sddm a su copia original. Se parte de los tres servicios
+# ya configurados por el instalador; loginctl se simula con la salida real de le-fibex (sesión Wayland en el tty1).
+loginctl() {
+    case "$1" in
+        list-sessions) printf '2 1000 freddy seat0 1347 user    tty1 no -\n3 1000 freddy -     1368 manager -    no -\n' ;;
+        show-session) case "$2 $4" in "2 Type") echo wayland ;; "2 VTNr") echo 1 ;; *) echo manager ;; esac ;;
+    esac
+}
+export -f loginctl 2> /dev/null
+rescate() { LOG="$LOG" YUBIKEY_LOGIN_PAM_DIR="$PAMD" bash "$RAIZ/hyprland/rescate-yubikey.sh" > "$DIR/salida-rescate" 2>&1; }
+restaurar_pam; : > "$LOG"; INSTALLED=()
+login
+rescate
+caso "yubikey-rescate: termina bien" "0" "$?"
+for s in hyprlock sddm; do
+    caso "yubikey-rescate: $s queda igual a su copia original" "0" "$(cmp -s "$PAMD/$s.bak-cachyos-install" "$PAMD/$s"; echo $?)"
+    caso "yubikey-rescate: $s ya no lleva pam_u2f (entra solo con la contraseña)" "0" "$(grep -c 'pam_u2f' "$PAMD/$s")"
+done
+caso "yubikey-rescate: sudo conserva la llave (no lo toca)" "1" "$(grep -c 'pam_u2f.so' "$PAMD/sudo")"
+caso "yubikey-rescate: avisa de los dos restaurados" "2" "$(grep -c 'restaurado desde la copia' "$DIR/salida-rescate")"
+caso "yubikey-rescate: indica volver con Ctrl+Alt+F1 (la pantalla de la sesión gráfica)" "1" "$(grep -c 'pantalla 1: vuelve con Ctrl+Alt+F1' "$DIR/salida-rescate")"
+caso "yubikey-rescate: explica cómo volver a exigir la llave" "1" "$(grep -c 'install-hyprland-apps.sh yubikey-login' "$DIR/salida-rescate")"
+
+# Segunda corrida: ya restaurado, no copia nada
+: > "$LOG"
+rescate
+caso "yubikey-rescate: segunda corrida termina bien" "0" "$?"
+caso "yubikey-rescate: segunda corrida dice que ya estaban restaurados" "2" "$(grep -c 'ya estaba restaurado' "$DIR/salida-rescate")"
+caso "yubikey-rescate: segunda corrida no hace sudo cp" "0" "$(grep -c '^sudo cp' "$LOG")"
+
+# Sin copia: no toca el archivo y lo dice
+printf 'auth include login\nauth required pam_u2f.so\n' > "$PAMD/hyprlock"; rm -f "$PAMD/hyprlock.bak-cachyos-install"
+cp "$PAMD/hyprlock" "$DIR/hyprlock-sin-copia"
+rescate
+caso "yubikey-rescate: sin copia no toca el servicio" "0" "$(cmp -s "$DIR/hyprlock-sin-copia" "$PAMD/hyprlock"; echo $?)"
+caso "yubikey-rescate: sin copia lo avisa" "1" "$(grep -c 'hyprlock: no hay copia' "$DIR/salida-rescate")"
+
+# Una vez más desde la configuración completa: si el cp falla, termina con error y lo dice
+restaurar_pam; : > "$LOG"; INSTALLED=()
+login
+sudo() { echo "sudo $*" >> "$LOG"; return 1; }
+export -f sudo 2> /dev/null
+rescate
+caso "yubikey-rescate: si sudo cp falla, termina con error" "1" "$?"
+caso "yubikey-rescate: si falla, da el comando manual" "2" "$(grep -c 'NO se pudo restaurar. Corre a mano: sudo cp' "$DIR/salida-rescate")"
+sudo() { echo "sudo $*" >> "$LOG"; "$@"; }
+export -f sudo 2> /dev/null
+
+# Sin sesión gráfica visible (loginctl vacío): sugiere el F1 por defecto
+loginctl() { :; }
+export -f loginctl 2> /dev/null
+rescate
+caso "yubikey-rescate: sin sesión gráfica sugiere Ctrl+Alt+F1" "1" "$(grep -c 'No se encontró la sesión gráfica: prueba Ctrl+Alt+F1' "$DIR/salida-rescate")"
+
 # YubiKey bloqueo: regla de udev que bloquea la sesión al SACAR la llave. Se prueba contra una carpeta temporal
 # (sudo ejecuta de verdad sobre ella) y un udevadm simulado. El texto del evento sale de le-fibex (udevadm monitor).
 UDEVD="$DIR/udev.d"
