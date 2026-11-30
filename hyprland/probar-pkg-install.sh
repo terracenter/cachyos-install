@@ -177,7 +177,7 @@ caso "yubikey-login: sudo queda en sufficient" "1" "$(grep -c '^auth  *sufficien
 caso "yubikey-login: sudo no tiene required" "0" "$(grep -c 'required.*pam_u2f' "$PAMD/sudo")"
 caso "yubikey-login: sddm no tiene sufficient (con solo la llave el keyring quedaría cerrado)" "0" "$(grep -c 'sufficient.*pam_u2f' "$PAMD/sddm")"
 caso "yubikey-login: avisa del rescate por TTY en cada servicio que exige la llave (hyprlock y sddm)" "2" "$(grep -c 'Ctrl+Alt+F3' "$DIR/salida-login")"
-caso "yubikey-login: el aviso de rescate nombra la copia de sddm" "1" "$(grep -c 'sudo cp .*/sddm.bak-cachyos-install' "$DIR/salida-login")"
+caso "yubikey-login: el aviso de rescate nombra el script y ese script existe" "2 1" "$(grep -c 'bash .*/hyprland/rescate-yubikey.sh' "$DIR/salida-login") $([[ -f "$RAIZ/hyprland/rescate-yubikey.sh" ]] && echo 1 || echo 0)"
 
 # Segunda corrida: idempotente (no duplica ni toca las copias ni vuelve a pedir la llave)
 cp "$PAMD/sudo" "$DIR/sudo-1"

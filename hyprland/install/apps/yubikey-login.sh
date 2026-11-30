@@ -10,6 +10,7 @@
 #                                    En sddm la contraseña se escribe siempre, así que el keyring se abre (con solo la llave quedaría cerrado).
 #      Qué servicios van en required: PAMU2F_REQUERIDOS (por defecto "hyprlock sddm"; vacío = todos sufficient).
 # Rescate si la llave se pierde o se daña (hyprlock, sddm): el TTY (Ctrl+Alt+F3) usa `login`, que no lleva la llave.
+#   En el TTY: bash hyprland/rescate-yubikey.sh (restaura las copias y dice con qué tecla volver).
 # Servicios por defecto: sudo hyprlock sddm. Para ir de uno en uno: YUBIKEY_LOGIN_SERVICIOS="sudo".
 # Para revertir un servicio: sudo cp /etc/pam.d/<servicio>.bak-cachyos-install /etc/pam.d/<servicio>
 # shellcheck source=lib/pam-u2f.sh
@@ -20,6 +21,7 @@ read -r -a SERVICIOS_PAM <<< "${YUBIKEY_LOGIN_SERVICIOS:-sudo hyprlock sddm}"
 AUTHFILE="${XDG_CONFIG_HOME:-$HOME/.config}/Yubico/u2f_keys"
 USUARIO="${USER:-$(id -un)}"
 INTENTOS="${YUBIKEY_LOGIN_INTENTOS:-3}"
+RESCATE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/rescate-yubikey.sh"
 
 step "Configurando el login con YubiKey (pam_u2f): ${SERVICIOS_PAM[*]}"
 
@@ -80,7 +82,7 @@ for servicio in "${SERVICIOS_PAM[@]}"; do
   if pamu2f_configurado "$archivo" "$modo"; then
     ok "$servicio: pam_u2f en modo $modo (copia en $archivo.bak-cachyos-install)"
     if [[ "$modo" == required ]]; then
-      warn "$servicio exige la llave conectada Y tocada. Si la pierdes: TTY (Ctrl+Alt+F3), entra con tu contraseña y corre: sudo cp $archivo.bak-cachyos-install $archivo"
+      warn "$servicio exige la llave conectada Y tocada. Si la pierdes: TTY (Ctrl+Alt+F3), entra con tu contraseña y corre: bash $RESCATE"
     fi
   else
     warn "$servicio: no se pudo comprobar pam_u2f ($modo) en $archivo"
