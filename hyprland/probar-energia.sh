@@ -2,7 +2,8 @@
 # Prueba de idle-settings (--render) y screensaver. Uso, desde la raiz del repositorio:
 #   bash hyprland/probar-energia.sh
 # Corre los scripts reales como subprocesos. idle-settings escribe en un HYPR_DIR temporal y lee un
-# backlight falso; screensaver corre con alacritty, cmatrix, hyprlock, pidof y pgrep falsos en el PATH.
+# backlight falso; screensaver corre con alacritty, cmatrix, hyprlock, hyprctl, pidof y pgrep falsos
+# en el PATH (jq es el real: la prueba lo necesita).
 # Imprime PASS o FAIL por caso y, al final, TOTAL con la cuenta.
 set -u
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,14 +13,50 @@ DIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$DIR"' EXIT
 BIN="$DIR/bin"
 mkdir -p "$BIN"
+JQ_REAL="$(command -v jq)" || { echo "Falta jq: instalalo para correr esta prueba."; exit 2; }
+export JQ_REAL
 
 # ── Ejecutables falsos para screensaver ──────────────────────────────────────
-for cmd in alacritty cmatrix hyprlock; do
+for cmd in cmatrix hyprlock; do
     cat > "$BIN/$cmd" << 'EOF'
 #!/usr/bin/env bash
 echo "$(basename "$0")${*:+ $*}" >> "$PRUEBA_DIR/log"
 EOF
 done
+# alacritty: anota el pid; con alacritty_dura, desde la segunda ventana queda viva (sleep) hasta que la maten.
+cat > "$BIN/alacritty" << 'EOF'
+#!/usr/bin/env bash
+# alacritty_lento: la ventana tarda en aparecer, como en Hyprland real.
+[[ -e "$PRUEBA_DIR/alacritty_lento" ]] && sleep 0.3
+echo "alacritty${*:+ $*}" >> "$PRUEBA_DIR/log"
+echo "$$" >> "$PRUEBA_DIR/pids"
+if [[ -e "$PRUEBA_DIR/alacritty_dura" ]] && (($(grep -c '^alacritty' "$PRUEBA_DIR/log") >= 2)); then
+    exec sleep 30
+fi
+EOF
+# hyprctl: monitors lee monitores.json; clients devuelve una ventana del protector por cada alacritty
+# lanzado (o ninguna con sin_ventanas); dispatch se anota; hyprctl_falla lo hace fallar.
+cat > "$BIN/hyprctl" << 'EOF'
+#!/usr/bin/env bash
+[[ -e "$PRUEBA_DIR/hyprctl_falla" ]] && exit 1
+case "$1" in
+    monitors) cat "$PRUEBA_DIR/monitores.json" ;;
+    clients)
+        n=$(grep -c '^alacritty' "$PRUEBA_DIR/log" || true)
+        [[ -e "$PRUEBA_DIR/sin_ventanas" ]] && n=0
+        printf '['
+        for ((i = 0; i < n; i++)); do ((i > 0)) && printf ','; printf '{"class":"org.cachyos.screensaver"}'; done
+        printf ']\n'
+        ;;
+    dispatch) echo "hyprctl $*" >> "$PRUEBA_DIR/log"; echo ok ;;
+esac
+EOF
+# jq: el real, salvo con jq_falla.
+cat > "$BIN/jq" << 'EOF'
+#!/usr/bin/env bash
+[[ -e "$PRUEBA_DIR/jq_falla" ]] && exit 127
+exec "$JQ_REAL" "$@"
+EOF
 # pidof y pgrep responden segun los archivos que cree el escenario (hyprlock_activo, cmatrix_activo).
 cat > "$BIN/pidof" << 'EOF'
 #!/usr/bin/env bash
@@ -138,7 +175,22 @@ saver() { # args... — devuelve el codigo; el log queda en $DIR/log
     SCREENSAVER_DESACOPLADO=1 bash "$SAVER" "$@" > "$DIR/salida" 2>&1
     echo $?
 }
-escenario_saver() { rm -f "$DIR"/*_activo; : > "$DIR/log"; }
+# monitores_json nombre[:f]... — escribe monitores.json con esos monitores (el marcado con :f es el enfocado).
+monitores_json() {
+    local m partes=() foco
+    for m in "$@"; do
+        foco=false
+        [[ $m == *:f ]] && foco=true
+        partes+=("{\"name\":\"${m%:f}\",\"focused\":$foco}")
+    done
+    (IFS=,; printf '[%s]\n' "${partes[*]}") > "$DIR/monitores.json"
+}
+# Cada escenario parte con un solo monitor: el comportamiento de una ventana no cambia.
+escenario_saver() {
+    rm -f "$DIR"/*_activo "$DIR/pids" "$DIR/alacritty_dura" "$DIR/alacritty_lento" "$DIR/sin_ventanas" "$DIR/hyprctl_falla" "$DIR/jq_falla"
+    : > "$DIR/log"
+    monitores_json eDP-1:f
+}
 log_lineas() { tr '\n' '|' < "$DIR/log"; }
 
 escenario_saver
@@ -172,6 +224,75 @@ escenario_saver
 caso "sin cmatrix sin opcion: termina bien" 0 "$(PATH="$BIN:/usr/bin:/bin" saver)"
 caso "sin cmatrix sin opcion: no hace nada" "" "$(log_lineas)"
 mv "$DIR/cmatrix.guardado" "$BIN/cmatrix"
+
+# ── screensaver: varios monitores ────────────────────────────────────────────
+ALAC='alacritty --class org.cachyos.screensaver,org.cachyos.screensaver -o window.startup_mode="Fullscreen" -o window.decorations="None" -o window.opacity=1 -e cmatrix -s -b'
+foco() { printf 'hyprctl dispatch hl.dsp.focus({ monitor = "%s" })' "$1"; }
+
+# Dos monitores, foco en eDP-1: se enfoca cada uno, se abre una terminal en cada uno y se devuelve el foco.
+# Con la ventana lenta: si no se espera a que aparezca, el segundo foco llega antes que la primera ventana.
+escenario_saver
+monitores_json eDP-1:f HDMI-A-1
+touch "$DIR/alacritty_lento"
+caso "2 monitores: termina bien" 0 "$(saver --bloquear)"
+caso "2 monitores: foco, terminal por monitor, foco devuelto y luego hyprlock" \
+    "$(foco eDP-1)|$ALAC|$(foco HDMI-A-1)|$ALAC|$(foco eDP-1)|hyprlock|" "$(log_lineas)"
+
+# El foco que se restaura es el original, no el primero de la lista.
+escenario_saver
+monitores_json eDP-1 HDMI-A-1:f
+saver --bloquear > /dev/null
+caso "2 monitores, foco original en el segundo: se restaura ese" "$(foco HDMI-A-1)" "$(grep '^hyprctl' "$DIR/log" | tail -n 1)"
+
+escenario_saver
+monitores_json eDP-1:f HDMI-A-1 DP-3
+saver --bloquear > /dev/null
+caso "3 monitores: una terminal en cada uno" 3 "$(grep -c '^alacritty' "$DIR/log")"
+
+# Sin --bloquear: terminales en todos los monitores y sin hyprlock.
+escenario_saver
+monitores_json eDP-1:f HDMI-A-1
+saver > /dev/null
+caso "2 monitores sin --bloquear: 2 terminales" 2 "$(grep -c '^alacritty' "$DIR/log")"
+caso "2 monitores sin --bloquear: no abre hyprlock" 0 "$(grep -c '^hyprlock' "$DIR/log")"
+
+# Al cerrarse una ventana se cierran las demas y recien entonces se bloquea.
+escenario_saver
+monitores_json eDP-1:f HDMI-A-1
+touch "$DIR/alacritty_dura"
+inicio=$SECONDS
+caso "cierra una: termina bien" 0 "$(saver --bloquear)"
+caso "cierra una: no espera a la otra (menos de 10 s)" 1 "$(( (SECONDS - inicio) < 10 ? 1 : 0 ))"
+vivos=0
+while read -r pid; do kill -0 "$pid" 2> /dev/null && vivos=$((vivos + 1)); done < "$DIR/pids"
+caso "cierra una: no queda ninguna terminal viva" 0 "$vivos"
+caso "cierra una: bloquea al final" "hyprlock" "$(tail -n 1 "$DIR/log")"
+while read -r pid; do kill "$pid" 2> /dev/null; done < "$DIR/pids"
+
+# Un solo monitor: una ventana y sin tocar el foco.
+escenario_saver
+saver --bloquear > /dev/null
+caso "1 monitor: una terminal" 1 "$(grep -c '^alacritty' "$DIR/log")"
+caso "1 monitor: no cambia el foco" 0 "$(grep -c '^hyprctl' "$DIR/log")"
+
+# Sin lista de monitores (hyprctl o jq fallan): una ventana y, con --bloquear, bloquea igual.
+escenario_saver
+monitores_json eDP-1:f HDMI-A-1
+touch "$DIR/hyprctl_falla"
+caso "hyprctl falla: termina bien" 0 "$(saver --bloquear)"
+caso "hyprctl falla: una terminal y hyprlock" "$ALAC|hyprlock|" "$(log_lineas)"
+escenario_saver
+monitores_json eDP-1:f HDMI-A-1
+touch "$DIR/jq_falla"
+caso "jq falla: termina bien" 0 "$(saver --bloquear)"
+caso "jq falla: una terminal y hyprlock" "$ALAC|hyprlock|" "$(log_lineas)"
+
+# La ventana nunca aparece en hyprctl clients: tras la espera maxima sigue con el monitor siguiente.
+escenario_saver
+monitores_json eDP-1:f HDMI-A-1
+touch "$DIR/sin_ventanas"
+caso "ventana sin registrar: termina bien" 0 "$(SCREENSAVER_ESPERA=2 saver --bloquear)"
+caso "ventana sin registrar: abre las 2 y bloquea" "2 1" "$(grep -c '^alacritty' "$DIR/log") $(grep -c '^hyprlock' "$DIR/log")"
 
 # Desacople: sin la variable el script devuelve el control de inmediato y relanza el protector.
 escenario_saver
