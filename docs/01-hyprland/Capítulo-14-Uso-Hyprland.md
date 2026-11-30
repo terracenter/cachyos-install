@@ -149,7 +149,7 @@ hyprctl reload
 
 ## Pantalla y energía
 
-El bloqueo por inactividad, el apagado de pantalla y la suspensión los ejecuta `hypridle`, que lee `~/.config/hypr/hypridle.conf`. El instalador escribe ese archivo con valores iniciales: bloqueo a los 10 minutos, apagado de pantalla a los 15 y ninguna suspensión automática.
+El brillo reducido, el protector de pantalla, el bloqueo por inactividad, el apagado de pantalla y la suspensión los ejecuta `hypridle`, que lee `~/.config/hypr/hypridle.conf`. El instalador escribe ese archivo con valores iniciales: brillo reducido a los 2 minutos (solo en equipos con pantalla con brillo regulable, como una laptop), protector de pantalla a los 4, bloqueo a los 10, apagado de pantalla a los 15 y ninguna suspensión automática.
 
 Para cambiarlos abre «Pantalla y energía» desde el lanzador de aplicaciones (`Super + Espacio`) o con:
 
@@ -159,11 +159,23 @@ Para cambiarlos abre «Pantalla y energía» desde el lanzador de aplicaciones (
 
 El menú pregunta, en este orden:
 
-- Tiempo de bloqueo: 5, 10, 15, 20, 30, 60 o 120 minutos, o Nunca.
+- Tiempo de bloqueo: 1 a 5, 10, 15, 20, 30, 60 o 120 minutos, o Nunca.
+- Tiempo del protector de pantalla (mismas opciones): debe activarse antes del bloqueo; con Nunca no hay protector.
+- Tiempo del brillo reducido (mismas opciones): debe ser menor que el del protector, o que el del bloqueo si no hay protector. Baja el brillo al 10 % y lo restaura al mover el mouse o pulsar una tecla.
 - Acción de energía: Suspender, Hibernar (solo si el equipo tiene swap y soporta hibernación) o Ninguna.
 - Tiempo de la acción, que debe ser mayor que el de bloqueo.
 
 La pantalla se apaga 5 minutos después del bloqueo; si ese momento coincide o pasa de la hora de la acción de energía, no se apaga aparte. Con el bloqueo en Nunca tampoco se bloquea antes de suspender. Al terminar, el menú reescribe `hypridle.conf`, reinicia `hypridle` y guarda los valores en `~/.config/hypr/idle/` para conservarlos entre sesiones.
+
+### Protector de pantalla
+
+El protector es una lluvia de `cmatrix` a pantalla completa, en una terminal `alacritty` con la clase `org.cachyos.screensaver`. Se cierra con una tecla o al mover el mouse. Con el bloqueo automático activo, al cerrarse abre `hyprlock` y pide la contraseña, igual que `Super + L`; si el bloqueo está en Nunca, cierra sin contraseña. Para probarlo sin esperar:
+
+```bash
+~/.local/bin/screensaver --bloquear
+```
+
+Limitaciones: usa una sola ventana, así que con varios monitores solo cubre el monitor activo; el cursor del mouse sigue visible; y entre el cierre del protector y la pantalla de bloqueo puede verse un instante el escritorio. `hyprlock` no admite dibujar nada encima de la pantalla de bloqueo (protocolo `ext-session-lock`), por eso el protector corre antes del bloqueo y no sobre él.
 
 Si ya tienes un `hypridle.conf` propio (sin la primera línea «Generado por idle-settings»), ni el instalador ni el menú lo tocan. Para usar el menú, renombra tu archivo.
 

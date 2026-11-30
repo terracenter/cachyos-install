@@ -34,7 +34,7 @@ Instalador reproducible basado en CachyOS + Omarchy + personalizaciones propias:
 - [x] La sesión Hyprland, las aplicaciones y las carpetas del home siguen el idioma que dejó la instalación base (#50): módulos `idioma.sh` y `carpetas-usuario.sh`, `lib/idioma.sh` y `lib/paquetes.sh`. Validado en la laptop `le-fibex`; falta validarlo en una instalación limpia (base + Hyprland).
 - [ ] Escritorio y aplicaciones validados en hardware real.
 - [ ] Issues abiertos: #2 (volumen), #3 (menú Pantalla y Energía), #4 (mover ventanas en dwindle).
-- [ ] Protector de pantalla tipo matrix que pida la clave como `hyprlock`: evaluar la viabilidad y, si procede, entregarlo (#3).
+- [ ] Protector de pantalla tipo matrix (`screensaver`, `cmatrix`) que pide la clave al cerrar, como `hyprlock` (#3): implementado y probado con `hyprland/probar-energia.sh`; falta validarlo en la laptop `le-fibex` (Intel) y en un equipo AMD. Pendiente de otro issue: protector en varios monitores.
 
 ## Fase 3 — Temas y experiencia visual
 
