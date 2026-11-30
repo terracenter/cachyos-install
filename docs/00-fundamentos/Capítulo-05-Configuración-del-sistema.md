@@ -54,6 +54,8 @@ localectl status
 cat /etc/locale.conf
 ```
 
+Este idioma es el único que se elige: el instalador de Hyprland lo lee de `/etc/locale.conf` y lo lleva a la sesión, a las aplicaciones y a las carpetas del home sin preguntar de nuevo (ver el Capítulo 12, «Idioma de la sesión, de las aplicaciones y de las carpetas»).
+
 ## Teclado de consola y teclado gráfico
 
 El proyecto distingue dos configuraciones:

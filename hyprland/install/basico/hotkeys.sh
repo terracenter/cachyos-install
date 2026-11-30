@@ -22,6 +22,8 @@ require("modules/input")
 require("modules/appearance")
 require("modules/autostart")
 require("modules/keybindings")
+-- Idioma de la sesion: lo escribe configuracion/idioma.sh; si aun no existe, se omite.
+pcall(require, "modules/idioma")
 LUA
 
 cat > "$modules_dir/appearance.lua" <<'LUA'

@@ -3,6 +3,8 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "$SCRIPT_DIR/../basico/helpers.sh"
+# shellcheck source=../../../lib/paquetes.sh
+source "$SCRIPT_DIR/../../../lib/paquetes.sh"
 
 show_script_version "Gestion visual de monitores" "${BASH_SOURCE[0]}"
 
@@ -10,7 +12,7 @@ show_script_version "Gestion visual de monitores" "${BASH_SOURCE[0]}"
 
 step "Instalando gestor visual de monitores"
 
-paru -S --needed --noconfirm nwg-displays \
+pkg_install --aur nwg-displays \
     || die "No se pudo instalar nwg-displays"
 
 config_dir="$HOME/.config/hypr"

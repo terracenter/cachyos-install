@@ -2,7 +2,7 @@
 step "Instalando Ecosistema de Desarrollo..."
 
 # Usar paru para TODO, asegurando que tanto paquetes oficiales como AUR se instalen
-paru -S --needed --noconfirm \
+pkg_install --aur \
     github-cli rust llvm clang \
     dotnet-runtime-9.0 ruby \
     python-poetry-core python-terminaltexteffects python-gobject \

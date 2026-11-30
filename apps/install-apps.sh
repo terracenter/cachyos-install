@@ -6,6 +6,10 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+# shellcheck source=../lib/paquetes.sh
+source "$SCRIPT_DIR/../lib/paquetes.sh"
+
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -32,16 +36,11 @@ confirm() {
     [[ "$_resp" =~ ^[sS]$ ]]
 }
 
+# Instala con paru (oficiales y AUR) y completa el idioma del sistema (lib/paquetes.sh → lib/idioma.sh).
 paru_install() {
-    local pkgs=("$@")
-    local to_install=()
-    for p in "${pkgs[@]}"; do
-        pacman -Qq "$p" &>/dev/null || to_install+=("$p")
-    done
-    [[ ${#to_install[@]} -eq 0 ]] && return 0
-
-    info "Instalando paquetes: ${to_install[*]}"
-    paru -S --needed --noconfirm --skipreview "${to_install[@]}"
+    [[ $# -gt 0 ]] || return 0
+    info "Instalando paquetes: $*"
+    PKG_PARU_FLAGS=--skipreview pkg_install --aur "$@"
 }
 
 # ─── Listas de paquetes opcionales ────────────────────────────────────────────

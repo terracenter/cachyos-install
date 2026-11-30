@@ -1,6 +1,6 @@
 #!/bin/bash
 step "Instalando Herramientas CLI modernas..."
-sudo pacman -S --needed --noconfirm \
+pkg_install \
     ripgrep fd bat eza dust jq gum xmlstarlet usage \
     bluetui bolt impala wiremix socat \
     btop fastfetch inxi \

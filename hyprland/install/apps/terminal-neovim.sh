@@ -1,6 +1,6 @@
 #!/bin/bash
 step "Instalando Terminal y Entorno Neovim..."
-sudo pacman -S --needed --noconfirm \
+pkg_install \
     alacritty starship zoxide fzf zsh zsh-completions \
     zsh-syntax-highlighting zsh-autosuggestions \
     neovim lazygit tree-sitter-cli luarocks \
