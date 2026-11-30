@@ -187,6 +187,20 @@ pamu2fcfg() { echo "pamu2fcfg $*" >> "$LOG"; return 1; }
 caso "yubikey-login: sin registro de la llave sale con error" "1" "$?"
 caso "yubikey-login: sin registro no toca ningún archivo PAM" "0" "$(cat "$PAMD"/sudo "$PAMD"/hyprlock "$PAMD"/sddm | grep -c pam_u2f)"
 caso "yubikey-login: sin registro avisa" "1" "$(grep -c 'No se obtuvo registro' "$DIR/salida-login")"
+caso "yubikey-login: sin toque reintenta 3 veces" "3" "$(grep -c '^pamu2fcfg' "$LOG")"
+caso "yubikey-login: avisa que hay que tocar la llave cuando parpadea" "3" "$(grep -c 'TÓCALA' "$DIR/salida-login")"
+
+# Falla el primer toque y el segundo funciona (caso real de le-fibex): termina bien con 2 intentos
+restaurar_pam; : > "$LOG"
+pamu2fcfg() {
+    echo "pamu2fcfg $*" >> "$LOG"
+    (( $(grep -c '^pamu2fcfg' "$LOG") > 1 )) || return 1
+    printf '%s:KH,PK,es256,+presence\n' "${USER:-prueba}"
+}
+(YUBIKEY_LOGIN_SERVICIOS="sudo" YUBIKEY_LOGIN_PAM_DIR="$PAMD" source "$RAIZ/hyprland/install/apps/yubikey-login.sh") > "$DIR/salida-login" 2>&1
+caso "yubikey-login: si el segundo toque funciona termina bien" "0" "$?"
+caso "yubikey-login: usó exactamente 2 intentos" "2" "$(grep -c '^pamu2fcfg' "$LOG")"
+caso "yubikey-login: tras reintentar sí configura sudo" "1" "$(grep -c pam_u2f "$PAMD/sudo")"
 
 # Servicio sin ninguna línea auth: se omite sin romper nada
 restaurar_pam; : > "$LOG"

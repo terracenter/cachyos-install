@@ -3,7 +3,7 @@
 # Opcional: solo se instala si lo nombras (`bash hyprland/install-hyprland-apps.sh yubikey-login`).
 # Qué hace, en orden:
 #   1. Instala pam-u2f.
-#   2. Registra tu llave (te pide tocarla) en ~/.config/Yubico/u2f_keys. Sin registro NO toca PAM.
+#   2. Registra tu llave (hay que TOCARLA cuando parpadee; hasta 3 intentos) en ~/.config/Yubico/u2f_keys. Sin registro NO toca PAM.
 #   3. Agrega `auth sufficient pam_u2f.so` a los servicios de PAM, con copia previa (*.bak-cachyos-install).
 # La contraseña sigue funcionando siempre: la llave es una vía más para entrar, no la única.
 # Servicios por defecto: sudo hyprlock sddm. Para ir de uno en uno: YUBIKEY_LOGIN_SERVICIOS="sudo".
@@ -15,6 +15,7 @@ PAM_DIR="${YUBIKEY_LOGIN_PAM_DIR:-/etc/pam.d}"
 read -r -a SERVICIOS_PAM <<< "${YUBIKEY_LOGIN_SERVICIOS:-sudo hyprlock sddm}"
 AUTHFILE="${XDG_CONFIG_HOME:-$HOME/.config}/Yubico/u2f_keys"
 USUARIO="${USER:-$(id -un)}"
+INTENTOS="${YUBIKEY_LOGIN_INTENTOS:-3}"
 
 step "Configurando el login con YubiKey (pam_u2f): ${SERVICIOS_PAM[*]}"
 
@@ -27,10 +28,18 @@ fi
 if grep -q "^${USUARIO}:" "$AUTHFILE" 2> /dev/null; then
   ok "La llave ya está registrada en $AUTHFILE"
 else
-  step "Registrando la YubiKey: conéctala y tócala cuando parpadee"
-  registro="$(pamu2fcfg -u "$USUARIO" -o "$PAMU2F_ORIGEN" -i "$PAMU2F_ORIGEN")"
+  step "Registrando la YubiKey (conéctala; NO tiene huella: solo se toca el sensor)"
+  registro=""
+  for ((intento = 1; intento <= INTENTOS; intento++)); do
+    echo "  >>> Intento $intento de $INTENTOS: cuando la luz de la llave PARPADEE, TÓCALA con el dedo (tienes unos segundos)."
+    # Si hay terminal, se espera a que estés con la mano en la llave: el toque tiene límite de tiempo.
+    if [[ -t 0 ]]; then read -r -p "  Presiona Enter y toca la llave cuando parpadee... "; fi
+    registro="$(pamu2fcfg -u "$USUARIO" -o "$PAMU2F_ORIGEN" -i "$PAMU2F_ORIGEN")" && [[ -n "$registro" ]] && break
+    registro=""
+    warn "No se recibió el toque a tiempo."
+  done
   if [[ -z "$registro" ]]; then
-    warn "No se obtuvo registro de la llave (¿conectada y tocada a tiempo?). No se toca PAM."
+    warn "No se obtuvo registro de la llave tras $INTENTOS intentos (¿conectada y tocada cuando parpadea?). No se toca PAM."
     return 1
   fi
   mkdir -p "$(dirname "$AUTHFILE")"
