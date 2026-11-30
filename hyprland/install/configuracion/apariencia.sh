@@ -345,6 +345,7 @@ chmod 755 "$bin_dir/lockscreen-settings"
 
 # >>> pantalla y energia (hypridle)
 install -Dm755 "$HYPRLAND_DIR/configs/idle-settings.sh" "$bin_dir/idle-settings"
+install -Dm755 "$HYPRLAND_DIR/configs/screensaver.sh" "$bin_dir/screensaver"
 mkdir -p "$HOME/.local/share/applications"
 cat > "$HOME/.local/share/applications/idle-settings.desktop" <<EOF_DESKTOP
 [Desktop Entry]
