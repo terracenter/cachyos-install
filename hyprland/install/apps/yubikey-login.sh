@@ -6,7 +6,7 @@
 #   2. Registra tu llave (hay que TOCARLA cuando parpadee; hasta 3 intentos) en ~/.config/Yubico/u2f_keys. Sin registro NO toca PAM.
 #   3. Agrega pam_u2f a los servicios de PAM, con copia previa (*.bak-cachyos-install). Dos modos:
 #        sufficient (sudo, sddm): llave O contraseña. Nunca te deja fuera.
-#        required (hyprlock):     llave conectada y tocada Y contraseña. Sin la llave no se desbloquea.
+#        required (hyprlock):     contraseña Y llave conectada y tocada (primero la contraseña, luego el toque). Sin la llave no se desbloquea.
 #      Qué servicios van en required: PAMU2F_REQUERIDOS (por defecto "hyprlock"; vacío = todos sufficient).
 # Rescate si la llave se pierde o se daña (hyprlock): el TTY (Ctrl+Alt+F3) usa `login`, que no lleva la llave.
 # Servicios por defecto: sudo hyprlock sddm. Para ir de uno en uno: YUBIKEY_LOGIN_SERVICIOS="sudo".

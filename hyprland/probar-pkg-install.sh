@@ -160,14 +160,15 @@ caso "yubikey-login: en sudo la llave va antes del include (sufficient)" "auth  
     "$(grep -B1 -m1 'include' "$PAMD/sudo" | head -1)"
 caso "yubikey-login: sudo conserva el resto del archivo" "0" "$(diff <(grep -v pam_u2f "$PAMD/sudo") "$PAMD/sudo.bak-cachyos-install" > /dev/null; echo $?)"
 caso "yubikey-login: sddm conserva la línea -auth opcional detrás de la llave" "1" "$(grep -c '^-auth       optional    pam_gnome_keyring.so' "$PAMD/sddm")"
-for s in sudo hyprlock sddm; do
+for s in sudo sddm; do
     caso "yubikey-login: en $s la PRIMERA línea auth es la de la llave" "1" "$(awk '/^auth/ {print; exit}' "$PAMD/$s" | grep -c 'pam_u2f.so')"
 done
+caso "yubikey-login: en hyprlock la ÚLTIMA línea auth es la de la llave" "1" "$(grep '^auth' "$PAMD/hyprlock" | tail -1 | grep -c 'pam_u2f.so')"
 # Modo B: el bloqueo de pantalla EXIGE la llave (required); sudo y sddm la aceptan como una vía más (sufficient)
 caso "yubikey-login: hyprlock lleva la llave en modo required" "auth        required    pam_u2f.so cue origin=pam://cachyos-install appid=pam://cachyos-install" \
     "$(grep 'pam_u2f.so' "$PAMD/hyprlock")"
-caso "yubikey-login: hyprlock mantiene la contraseña (include login) DESPUÉS de la llave" "auth        include     login" \
-    "$(awk '/^auth/ {n++} n==2 {print; exit}' "$PAMD/hyprlock")"
+caso "yubikey-login: hyprlock pide la contraseña (include login) ANTES que la llave" "auth        include     login" \
+    "$(grep -m1 '^auth' "$PAMD/hyprlock")"
 caso "yubikey-login: sudo y sddm quedan en sufficient" "2" "$(cat "$PAMD/sudo" "$PAMD/sddm" | grep -c '^auth  *sufficient  *pam_u2f.so')"
 caso "yubikey-login: sudo y sddm no tienen required" "0" "$(cat "$PAMD/sudo" "$PAMD/sddm" | grep -c 'required.*pam_u2f')"
 caso "yubikey-login: avisa del rescate por TTY cuando exige la llave" "1" "$(grep -c 'Ctrl+Alt+F3' "$DIR/salida-login")"
@@ -184,16 +185,20 @@ caso "yubikey-login: segunda corrida no hace sudo install" "0" "$(grep -c '^sudo
 
 caso "yubikey-login: segunda corrida no cambia hyprlock (required)" "1" "$(grep -c '^auth  *required  *pam_u2f.so' "$PAMD/hyprlock")"
 
-# Migración: hyprlock ya configurado con la llave en sufficient (la versión anterior) pasa a required, sin duplicar
+# Migración: hyprlock ya configurado por versiones anteriores (llave en sufficient, o en required pero ANTES
+# de la contraseña, que pedía el toque primero) pasa a required DESPUÉS de la contraseña, sin duplicar
 cp "$PAMD/hyprlock.bak-cachyos-install" "$DIR/hyprlock-original"
-printf '# PAM configuration file for hyprlock\n\nauth        sufficient    pam_u2f.so cue origin=pam://cachyos-install appid=pam://cachyos-install\nauth        include     login\n' > "$PAMD/hyprlock"
-: > "$LOG"
-login
-caso "yubikey-login: migra hyprlock de sufficient a required" "1 0" \
-    "$(grep -c '^auth  *required  *pam_u2f.so' "$PAMD/hyprlock") $(grep -c '^auth  *sufficient  *pam_u2f.so' "$PAMD/hyprlock")"
-caso "yubikey-login: la migración deja una sola línea pam_u2f" "1" "$(grep -c 'pam_u2f.so' "$PAMD/hyprlock")"
-caso "yubikey-login: la migración conserva la copia original" "0" "$(cmp -s "$PAMD/hyprlock.bak-cachyos-install" "$DIR/hyprlock-original"; echo $?)"
-caso "yubikey-login: la migración avisa del cambio de modo" "1" "$(grep -c 'cambiando pam_u2f al modo required' "$DIR/salida-login")"
+LLAVE_U2F='pam_u2f.so cue origin=pam://cachyos-install appid=pam://cachyos-install'
+for previo in sufficient required; do
+    printf '# PAM configuration file for hyprlock\n\nauth        %s    %s\nauth        include     login\n' "$previo" "$LLAVE_U2F" > "$PAMD/hyprlock"
+    : > "$LOG"
+    login
+    caso "yubikey-login: migra hyprlock de $previo (llave primero) a required (llave al final)" "1 0 1" \
+        "$(grep -c '^auth  *required  *pam_u2f.so' "$PAMD/hyprlock") $(grep -c '^auth  *sufficient  *pam_u2f.so' "$PAMD/hyprlock") $(grep '^auth' "$PAMD/hyprlock" | tail -1 | grep -c pam_u2f.so)"
+    caso "yubikey-login: la migración desde $previo deja una sola línea pam_u2f" "1" "$(grep -c 'pam_u2f.so' "$PAMD/hyprlock")"
+    caso "yubikey-login: la migración desde $previo conserva la copia original" "0" "$(cmp -s "$PAMD/hyprlock.bak-cachyos-install" "$DIR/hyprlock-original"; echo $?)"
+    caso "yubikey-login: la migración desde $previo avisa del cambio" "1" "$(grep -c 'cambiando pam_u2f al modo required' "$DIR/salida-login")"
+done
 
 # PAMU2F_REQUERIDOS vacío: todo en sufficient (la llave nunca es obligatoria)
 restaurar_pam; : > "$LOG"
