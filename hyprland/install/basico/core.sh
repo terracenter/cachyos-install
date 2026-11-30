@@ -40,6 +40,10 @@ packages=(
     hyprlock
     wl-clipboard
     cliphist
+    grim
+    slurp
+    satty
+    gpu-screen-recorder
     network-manager-applet
     pavucontrol
     brightnessctl

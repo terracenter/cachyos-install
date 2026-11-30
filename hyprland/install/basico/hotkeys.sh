@@ -72,6 +72,7 @@ hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("~/.local/bin/power-menu"))
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen())
 hl.bind(mainMod .. " + T", hl.dsp.exec_cmd("~/.local/bin/toggle-window-float"))
 hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("~/.local/bin/theme-switcher"))
+hl.bind(mainMod .. " + F1", hl.dsp.exec_cmd("uwsm app -- ~/.local/bin/combinaciones-menu"))
 
 hl.bind(mainMod .. " + left", hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))
@@ -97,6 +98,10 @@ hl.bind("Print", hl.dsp.exec_cmd("uwsm app -- ~/.local/bin/screenshot-area"))
 hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd("uwsm app -- ~/.local/bin/screenshot-full"))
 hl.bind(mainMod .. " + SHIFT + Print", hl.dsp.exec_cmd("uwsm app -- ~/.local/bin/screenshot-window"))
 hl.bind("CTRL + Print", hl.dsp.exec_cmd("~/.local/bin/screenshot-copy"))
+
+-- Grabación de pantalla (la misma tecla inicia y detiene)
+hl.bind(mainMod .. " + CTRL + R", hl.dsp.exec_cmd("uwsm app -- ~/.local/bin/screenrecord pantalla"))
+hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("uwsm app -- ~/.local/bin/screenrecord area"))
 
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })

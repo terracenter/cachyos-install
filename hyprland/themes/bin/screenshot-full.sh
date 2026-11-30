@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-set -euo pipefail
-PICTURES_DIR="$(xdg-user-dir PICTURES 2>/dev/null || printf '%s\n' "$HOME/Pictures")"
-SS_DIR="$PICTURES_DIR/Capturas"
-mkdir -p "$SS_DIR"
-FILENAME="$SS_DIR/$(date +%Y%m%d_%H%M%S).png"
-grim - | satty --filename - --output-filename "$FILENAME"
+# Captura de toda la pantalla; la guarda/anota capturas_procesar (ver capturas-lib.sh).
+set -uo pipefail
+# shellcheck source=capturas-lib.sh
+source "${CAPTURAS_LIB:-$HOME/.local/lib/capturas.sh}"
+
+capturas_espera
+grim - | capturas_procesar
