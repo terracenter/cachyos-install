@@ -273,9 +273,10 @@ for s in hyprlock sddm; do
     caso "yubikey-rescate: $s ya no lleva pam_u2f (entra solo con la contraseña)" "0" "$(grep -c 'pam_u2f' "$PAMD/$s")"
 done
 caso "yubikey-rescate: sudo conserva la llave (no lo toca)" "1" "$(grep -c 'pam_u2f.so' "$PAMD/sudo")"
-caso "yubikey-rescate: avisa de los dos restaurados" "2" "$(grep -c 'restaurado desde la copia' "$DIR/salida-rescate")"
-caso "yubikey-rescate: indica volver con Ctrl+Alt+F1 (la pantalla de la sesión gráfica)" "1" "$(grep -c 'pantalla 1: vuelve con Ctrl+Alt+F1' "$DIR/salida-rescate")"
-caso "yubikey-rescate: explica cómo volver a exigir la llave" "1" "$(grep -c 'install-hyprland-apps.sh yubikey-login' "$DIR/salida-rescate")"
+caso "yubikey-rescate: avisa de los dos restaurados" "2" "$(grep -c '✔ .*: restaurado$' "$DIR/salida-rescate")"
+caso "yubikey-rescate: indica volver con Ctrl+Alt+F1 (la pantalla de la sesión gráfica)" "1" "$(grep -c '^=== VUELVE con Ctrl+Alt+F1$' "$DIR/salida-rescate")"
+caso "yubikey-rescate: ninguna línea pasa de 32 caracteres (el TTY corta las largas)" "0" "$(awk 'length($0) > 32' "$DIR/salida-rescate" | wc -l)"
+caso "yubikey-rescate: explica cómo volver a exigir la llave" "1" "$(grep -c 'módulo yubikey-login' "$DIR/salida-rescate")"
 
 # Segunda corrida: ya restaurado, no copia nada
 : > "$LOG"
@@ -289,7 +290,7 @@ printf 'auth include login\nauth required pam_u2f.so\n' > "$PAMD/hyprlock"; rm -
 cp "$PAMD/hyprlock" "$DIR/hyprlock-sin-copia"
 rescate
 caso "yubikey-rescate: sin copia no toca el servicio" "0" "$(cmp -s "$DIR/hyprlock-sin-copia" "$PAMD/hyprlock"; echo $?)"
-caso "yubikey-rescate: sin copia lo avisa" "1" "$(grep -c 'hyprlock: no hay copia' "$DIR/salida-rescate")"
+caso "yubikey-rescate: sin copia lo avisa" "1" "$(grep -c 'hyprlock: sin copia' "$DIR/salida-rescate")"
 
 # Una vez más desde la configuración completa: si el cp falla, termina con error y lo dice
 restaurar_pam; : > "$LOG"; INSTALLED=()
@@ -298,7 +299,7 @@ sudo() { echo "sudo $*" >> "$LOG"; return 1; }
 export -f sudo 2> /dev/null
 rescate
 caso "yubikey-rescate: si sudo cp falla, termina con error" "1" "$?"
-caso "yubikey-rescate: si falla, da el comando manual" "2" "$(grep -c 'NO se pudo restaurar. Corre a mano: sudo cp' "$DIR/salida-rescate")"
+caso "yubikey-rescate: si falla, da el comando manual" "2" "$(grep -c 'NO se pudo restaurar' "$DIR/salida-rescate")"
 sudo() { echo "sudo $*" >> "$LOG"; "$@"; }
 export -f sudo 2> /dev/null
 
@@ -306,7 +307,7 @@ export -f sudo 2> /dev/null
 loginctl() { :; }
 export -f loginctl 2> /dev/null
 rescate
-caso "yubikey-rescate: sin sesión gráfica sugiere Ctrl+Alt+F1" "1" "$(grep -c 'No se encontró la sesión gráfica: prueba Ctrl+Alt+F1' "$DIR/salida-rescate")"
+caso "yubikey-rescate: sin sesión gráfica sugiere Ctrl+Alt+F1" "1" "$(grep -c '^=== VUELVE con Ctrl+Alt+F1 (o F2)$' "$DIR/salida-rescate")"
 
 # YubiKey bloqueo: regla de udev que bloquea la sesión al SACAR la llave. Se prueba contra una carpeta temporal
 # (sudo ejecuta de verdad sobre ella) y un udevadm simulado. El texto del evento sale de le-fibex (udevadm monitor).

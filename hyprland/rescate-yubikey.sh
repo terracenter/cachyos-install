@@ -19,28 +19,33 @@ read -r -a SERVICIOS <<< "${YUBIKEY_RESCATE_SERVICIOS:-hyprlock sddm}"
 restaurados=0
 fallos=0
 
-echo "=== Rescate de la YubiKey: ${SERVICIOS[*]}"
+echo "=== Rescate YubiKey"
 for servicio in "${SERVICIOS[@]}"; do
     archivo="$PAM_DIR/$servicio"
     copia="$archivo.bak-cachyos-install"
     if [[ ! -e "$copia" ]]; then
-        echo "  - $servicio: no hay copia ($copia). No se toca."
+        echo "  - $servicio: sin copia, no se toca"
         continue
     fi
     if cmp -s "$copia" "$archivo"; then
-        echo "  - $servicio: ya estaba restaurado."
+        echo "  - $servicio: ya estaba restaurado"
         continue
     fi
     if sudo cp -p "$copia" "$archivo" && cmp -s "$copia" "$archivo"; then
-        echo "  ✔ $servicio: restaurado desde la copia."
+        echo "  ✔ $servicio: restaurado"
         restaurados=$((restaurados + 1))
     else
-        echo "  ✘ $servicio: NO se pudo restaurar. Corre a mano: sudo cp $copia $archivo"
+        echo "  ✘ $servicio: NO se pudo restaurar"
+        echo "    Corre a mano:"
+        echo "    sudo cp -p \\"
+        echo "      $copia \\"
+        echo "      $archivo"
         fallos=$((fallos + 1))
     fi
 done
 
 # La sesión gráfica vive en una pantalla (VT) concreta; se busca para decirte con qué tecla volver.
+# Los mensajes son cortos y con lo importante al principio: la consola de texto (TTY) corta las líneas largas.
 vt=""
 for id in $(loginctl list-sessions --no-legend 2> /dev/null | awk '{print $1}'); do
     tipo="$(loginctl show-session "$id" -p Type --value 2> /dev/null)"
@@ -50,9 +55,12 @@ for id in $(loginctl list-sessions --no-legend 2> /dev/null | awk '{print $1}');
     fi
 done
 if [[ "$vt" =~ ^[1-9][0-9]*$ ]]; then
-    echo "=== Tu sesión gráfica está en la pantalla $vt: vuelve con Ctrl+Alt+F$vt y escribe solo tu contraseña."
+    echo "=== VUELVE con Ctrl+Alt+F$vt"
 else
-    echo "=== No se encontró la sesión gráfica: prueba Ctrl+Alt+F1 (o F2) y escribe solo tu contraseña."
+    echo "=== VUELVE con Ctrl+Alt+F1 (o F2)"
+    echo "    No se halló la sesión gráfica"
 fi
-echo "=== Para volver a exigir la llave: bash hyprland/install-hyprland-apps.sh yubikey-login"
+echo "    y escribe tu contraseña"
+echo "=== Para exigir la llave:"
+echo "    módulo yubikey-login"
 ((fallos == 0))
