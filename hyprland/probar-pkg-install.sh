@@ -43,6 +43,7 @@ MODULOS=(
     hyprland/install/apps/yubikey.sh
     hyprland/install/apps/yubikey-login.sh
 )
+# yubikey-bloqueo no instala paquetes (solo una regla de udev): no entra en MODULOS, que exige pkg_install.
 directas=""
 for m in "${MODULOS[@]}"; do
     # una instalación directa es `pacman -S…` o `paru -S…` al inicio de línea o tras sudo (el -Sy de multilib no cuenta)
@@ -241,6 +242,46 @@ printf 'account include system-auth\n' > "$PAMD/hyprlock"
 (YUBIKEY_LOGIN_SERVICIOS="hyprlock" YUBIKEY_LOGIN_PAM_DIR="$PAMD" source "$RAIZ/hyprland/install/apps/yubikey-login.sh") > "$DIR/salida-login" 2>&1
 caso "yubikey-login: archivo sin línea auth se omite con aviso" "1" "$(grep -c 'no tiene ninguna línea auth' "$DIR/salida-login")"
 caso "yubikey-login: archivo sin línea auth queda intacto" "account include system-auth" "$(cat "$PAMD/hyprlock")"
+
+# YubiKey bloqueo: regla de udev que bloquea la sesión al SACAR la llave. Se prueba contra una carpeta temporal
+# (sudo ejecuta de verdad sobre ella) y un udevadm simulado. El texto del evento sale de le-fibex (udevadm monitor).
+UDEVD="$DIR/udev.d"
+mkdir -p "$UDEVD"
+udevadm() { echo "udevadm $*" >> "$LOG"; }
+export -f udevadm 2> /dev/null
+bloqueo() { (YUBIKEY_BLOQUEO_RULES_DIR="$UDEVD" source "$RAIZ/hyprland/install/apps/yubikey-bloqueo.sh") > "$DIR/salida-bloqueo" 2>&1; }
+REGLA_YK="$UDEVD/90-yubikey-bloqueo.rules"
+: > "$LOG"
+bloqueo
+caso "yubikey-bloqueo: termina bien" "0" "$?"
+caso "yubikey-bloqueo: crea la regla con permisos 644" "644" "$(stat -c %a "$REGLA_YK")"
+caso "yubikey-bloqueo: recarga udev" "1" "$(grep -c '^udevadm control --reload' "$LOG")"
+caso "yubikey-bloqueo: la regla bloquea con loginctl lock-sessions" "1" "$(grep -c 'RUN+="/usr/bin/loginctl lock-sessions"' "$REGLA_YK")"
+caso "yubikey-bloqueo: la regla actúa solo al SACAR la llave (ACTION remove)" "1" "$(grep -c '^ACTION=="remove"' "$REGLA_YK")"
+caso "yubikey-bloqueo: la regla se dispara una vez por llave (solo usb_device)" "1" "$(grep -c 'ENV{DEVTYPE}=="usb_device"' "$REGLA_YK")"
+caso "yubikey-bloqueo: la regla NO depende de ID_VENDOR_ID (no existe en el evento de retiro)" "0" "$(grep -c 'ID_VENDOR_ID\|ID_MODEL_ID' "$REGLA_YK")"
+patron="$(sed -n 's/.*ENV{PRODUCT}=="\([^"]*\)".*/\1/p' "$REGLA_YK")"
+# shellcheck disable=SC2053 # el patrón es un glob a propósito
+caso "yubikey-bloqueo: el PRODUCT real de la YubiKey (1050/407/574) coincide" "si" "$([[ "1050/407/574" == $patron ]] && echo si || echo no)"
+# shellcheck disable=SC2053
+caso "yubikey-bloqueo: otro dispositivo USB (046d/c52b/1201) no coincide" "no" "$([[ "046d/c52b/1201" == $patron ]] && echo si || echo no)"
+caso "yubikey-bloqueo: no emite avisos ni errores" "0" "$(grep -ci 'warn\|error' "$DIR/salida-bloqueo")"
+
+# Segunda corrida: idempotente (no reescribe ni recarga udev)
+: > "$LOG"
+cp "$REGLA_YK" "$DIR/regla-1"
+bloqueo
+caso "yubikey-bloqueo: segunda corrida termina bien" "0" "$?"
+caso "yubikey-bloqueo: segunda corrida no cambia la regla" "0" "$(cmp -s "$REGLA_YK" "$DIR/regla-1"; echo $?)"
+caso "yubikey-bloqueo: segunda corrida no hace sudo install ni recarga udev" "0" "$(grep -c '^sudo install\|^udevadm' "$LOG")"
+caso "yubikey-bloqueo: segunda corrida avisa que ya estaba" "1" "$(grep -c 'ya está en' "$DIR/salida-bloqueo")"
+
+# Regla alterada a mano: se vuelve a dejar como la define el instalador
+printf 'ACTION=="add", RUN+="/bin/true"\n' > "$REGLA_YK"
+: > "$LOG"
+bloqueo
+caso "yubikey-bloqueo: una regla distinta se restaura" "1" "$(grep -c 'lock-sessions' "$REGLA_YK")"
+caso "yubikey-bloqueo: al restaurar recarga udev" "1" "$(grep -c '^udevadm control --reload' "$LOG")"
 # Se devuelve el sudo simulado original para el resto de la prueba
 sudo() { if [[ "$1" == pacman ]]; then "$@"; else echo "sudo $*" >> "$LOG"; fi; }
 export -f sudo 2> /dev/null
@@ -252,7 +293,7 @@ mkdir -p "$FAKE/hyprland/install/basico" "$FAKE/hyprland/install/apps" "$FAKE/li
 cp "$RAIZ/hyprland/install-hyprland-apps.sh" "$FAKE/hyprland/"
 : > "$FAKE/hyprland/install/basico/helpers.sh"
 : > "$FAKE/lib/paquetes.sh"
-for m in terminal-neovim shell-tools dev-tools ia navegadores guis vms-pdfs gaming yubikey yubikey-login; do
+for m in terminal-neovim shell-tools dev-tools ia navegadores guis vms-pdfs gaming yubikey yubikey-login yubikey-bloqueo; do
     printf 'echo "MODULO %s"\n' "$m" > "$FAKE/hyprland/install/apps/$m.sh"
 done
 apps() { bash "$FAKE/hyprland/install-hyprland-apps.sh" "$@" 2> /dev/null | grep '^MODULO ' | sed 's/^MODULO //' | tr '\n' ' '; }

@@ -31,7 +31,7 @@ run_logged() {
 
 # Módulos de apps. Los base se instalan siempre que no pidas otros; los opcionales solo si los nombras.
 MODULOS_BASE=(terminal-neovim shell-tools dev-tools ia navegadores guis vms-pdfs)
-MODULOS_OPCIONALES=(gaming yubikey yubikey-login)
+MODULOS_OPCIONALES=(gaming yubikey yubikey-login yubikey-bloqueo)
 
 uso() {
   cat << USO
@@ -42,7 +42,7 @@ Uso: bash hyprland/install-hyprland-apps.sh [módulo ...]
   Ejemplos:
     bash hyprland/install-hyprland-apps.sh yubikey
     bash hyprland/install-hyprland-apps.sh dev-tools yubikey
-    bash hyprland/install-hyprland-apps.sh yubikey yubikey-login
+    bash hyprland/install-hyprland-apps.sh yubikey yubikey-login yubikey-bloqueo
 USO
 }
 
