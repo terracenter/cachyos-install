@@ -133,7 +133,7 @@ mkdir -p "$PAMD"
 restaurar_pam() {
     printf '#%%PAM-1.0\nauth        include        system-auth\naccount        include        system-auth\nsession        include        system-auth\nsession        optional    pam_systemd.so class=none\n' > "$PAMD/sudo"
     printf '# PAM configuration file for hyprlock\n# the '"'"'login'"'"' configuration file (see /etc/pam.d/login)\n\nauth        include     login\n' > "$PAMD/hyprlock"
-    printf '#%%PAM-1.0\n\nauth        include     system-login\n-auth       optional    pam_gnome_keyring.so\n\naccount     include     system-login\n' > "$PAMD/sddm"
+    printf '#%%PAM-1.0\n\nauth        include     system-login\n-auth       optional    pam_gnome_keyring.so\n-auth       optional    pam_kwallet5.so\n\naccount     include     system-login\n\nsession     optional    pam_keyinit.so          force revoke\n-session    optional    pam_gnome_keyring.so    auto_start\n' > "$PAMD/sddm"
     rm -f "$PAMD"/*.bak-cachyos-install "$HOME/.config/Yubico/u2f_keys"
 }
 pamu2fcfg() { echo "pamu2fcfg $*" >> "$LOG"; printf '%s:KEYHANDLE,PUBKEY,es256,+presence\n' "${USER:-prueba}"; }
@@ -160,19 +160,24 @@ done
 caso "yubikey-login: en sudo la llave va antes del include (sufficient)" "auth        sufficient    pam_u2f.so cue origin=pam://cachyos-install appid=pam://cachyos-install" \
     "$(grep -B1 -m1 'include' "$PAMD/sudo" | head -1)"
 caso "yubikey-login: sudo conserva el resto del archivo" "0" "$(diff <(grep -v pam_u2f "$PAMD/sudo") "$PAMD/sudo.bak-cachyos-install" > /dev/null; echo $?)"
-caso "yubikey-login: sddm conserva la línea -auth opcional detrás de la llave" "1" "$(grep -c '^-auth       optional    pam_gnome_keyring.so' "$PAMD/sddm")"
-for s in sudo sddm; do
-    caso "yubikey-login: en $s la PRIMERA línea auth es la de la llave" "1" "$(awk '/^auth/ {print; exit}' "$PAMD/$s" | grep -c 'pam_u2f.so')"
+caso "yubikey-login: sddm conserva las líneas -auth opcionales (keyring y kwallet) detrás de la llave" "2" "$(grep -c -E '^-auth       optional    pam_(gnome_keyring|kwallet5).so' "$PAMD/sddm")"
+caso "yubikey-login: en sddm la llave va DESPUÉS de la contraseña y ANTES del keyring" "auth        include     system-login|auth        required    pam_u2f.so cue origin=pam://cachyos-install appid=pam://cachyos-install|-auth       optional    pam_gnome_keyring.so" \
+    "$(grep -E '^-?auth' "$PAMD/sddm" | head -3 | paste -sd'|')"
+caso "yubikey-login: en sudo la PRIMERA línea auth es la de la llave" "1" "$(awk '/^auth/ {print; exit}' "$PAMD/sudo" | grep -c 'pam_u2f.so')"
+for s in hyprlock sddm; do
+    caso "yubikey-login: en $s la ÚLTIMA línea auth (sin contar -auth) es la de la llave" "1" "$(grep '^auth' "$PAMD/$s" | tail -1 | grep -c 'pam_u2f.so')"
+    caso "yubikey-login: $s lleva la llave en modo required" "1" "$(grep -c '^auth  *required  *pam_u2f.so' "$PAMD/$s")"
 done
-caso "yubikey-login: en hyprlock la ÚLTIMA línea auth es la de la llave" "1" "$(grep '^auth' "$PAMD/hyprlock" | tail -1 | grep -c 'pam_u2f.so')"
-# Modo B: el bloqueo de pantalla EXIGE la llave (required); sudo y sddm la aceptan como una vía más (sufficient)
+# Modo B: el bloqueo de pantalla y SDDM EXIGEN la llave (required); sudo la acepta como una vía más (sufficient)
 caso "yubikey-login: hyprlock lleva la llave en modo required" "auth        required    pam_u2f.so cue origin=pam://cachyos-install appid=pam://cachyos-install" \
     "$(grep 'pam_u2f.so' "$PAMD/hyprlock")"
 caso "yubikey-login: hyprlock pide la contraseña (include login) ANTES que la llave" "auth        include     login" \
     "$(grep -m1 '^auth' "$PAMD/hyprlock")"
-caso "yubikey-login: sudo y sddm quedan en sufficient" "2" "$(cat "$PAMD/sudo" "$PAMD/sddm" | grep -c '^auth  *sufficient  *pam_u2f.so')"
-caso "yubikey-login: sudo y sddm no tienen required" "0" "$(cat "$PAMD/sudo" "$PAMD/sddm" | grep -c 'required.*pam_u2f')"
-caso "yubikey-login: avisa del rescate por TTY cuando exige la llave" "1" "$(grep -c 'Ctrl+Alt+F3' "$DIR/salida-login")"
+caso "yubikey-login: sudo queda en sufficient" "1" "$(grep -c '^auth  *sufficient  *pam_u2f.so' "$PAMD/sudo")"
+caso "yubikey-login: sudo no tiene required" "0" "$(grep -c 'required.*pam_u2f' "$PAMD/sudo")"
+caso "yubikey-login: sddm no tiene sufficient (con solo la llave el keyring quedaría cerrado)" "0" "$(grep -c 'sufficient.*pam_u2f' "$PAMD/sddm")"
+caso "yubikey-login: avisa del rescate por TTY en cada servicio que exige la llave (hyprlock y sddm)" "2" "$(grep -c 'Ctrl+Alt+F3' "$DIR/salida-login")"
+caso "yubikey-login: el aviso de rescate nombra la copia de sddm" "1" "$(grep -c 'sudo cp .*/sddm.bak-cachyos-install' "$DIR/salida-login")"
 
 # Segunda corrida: idempotente (no duplica ni toca las copias ni vuelve a pedir la llave)
 cp "$PAMD/sudo" "$DIR/sudo-1"
@@ -200,6 +205,12 @@ for previo in sufficient required; do
     caso "yubikey-login: la migración desde $previo conserva la copia original" "0" "$(cmp -s "$PAMD/hyprlock.bak-cachyos-install" "$DIR/hyprlock-original"; echo $?)"
     caso "yubikey-login: la migración desde $previo avisa del cambio" "1" "$(grep -c 'cambiando pam_u2f al modo required' "$DIR/salida-login")"
 done
+
+# Migración de sddm: si estuvo en sufficient pasa a required y la llave queda detrás de la contraseña
+printf '#%%PAM-1.0\n\nauth        sufficient    %s\nauth        include     system-login\n-auth       optional    pam_gnome_keyring.so\n' "$LLAVE_U2F" > "$PAMD/sddm"
+login
+caso "yubikey-login: migra sddm de sufficient (llave primero) a required (llave tras la contraseña)" "1 0 1" \
+    "$(grep -c '^auth  *required  *pam_u2f.so' "$PAMD/sddm") $(grep -c '^auth  *sufficient  *pam_u2f.so' "$PAMD/sddm") $(grep '^auth' "$PAMD/sddm" | tail -1 | grep -c pam_u2f.so)"
 
 # PAMU2F_REQUERIDOS vacío: todo en sufficient (la llave nunca es obligatoria)
 restaurar_pam; : > "$LOG"

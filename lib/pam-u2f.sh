@@ -3,20 +3,22 @@
 #
 # Hay dos modos, y la POSICIÓN de la línea depende del modo (PAM ejecuta las líneas en orden):
 #   sufficient  llave O contraseña. La línea va ANTES de la primera línea `auth`: si la llave está y la
-#               tocas, entras; si no, PAM sigue con la contraseña. Es el modo de sudo y sddm: nunca te deja fuera.
+#               tocas, entras; si no, PAM sigue con la contraseña. Es el modo de sudo: nunca te deja fuera.
 #   required    contraseña Y llave. La línea va DESPUÉS de la última línea `auth`: primero se pide la
 #               contraseña (si falla, la pila de Arch se detiene ahí) y luego la llave; sin la llave conectada
 #               y tocada NO se entra, aunque la contraseña sea correcta. Es el modo del bloqueo de pantalla
-#               (hyprlock). La entrada de rescate es el TTY (Ctrl+Alt+F3): usa `login`, que no lleva la llave.
+#               (hyprlock) y de SDDM. La entrada de rescate es el TTY (Ctrl+Alt+F3): usa `login`, que no lleva la llave.
 #               Requiere que la pila anterior no termine en un `sufficient` (en hyprlock: include login).
-# Qué servicios van en `required` lo decide PAMU2F_REQUERIDOS (por defecto: hyprlock).
+#               En SDDM además conserva el keyring: la contraseña se escribe siempre, así que el keyring
+#               (`-auth optional pam_gnome_keyring.so`, que queda DESPUÉS de la llave) la recibe y se abre.
+# Qué servicios van en `required` lo decide PAMU2F_REQUERIDOS (por defecto: hyprlock sddm).
 #
 # origin/appid se fijan a un valor propio porque pam_u2f usa por defecto `pam://$HOSTNAME`, y el hostname
 # de esta laptop está vacío/cambia (la llave quedaría atada a un nombre que no se puede repetir).
 # El MISMO valor se usa al registrar la llave (pamu2fcfg) y en la línea de PAM: si difieren, no autentica.
 
 PAMU2F_ORIGEN="${PAMU2F_ORIGEN:-pam://cachyos-install}"
-PAMU2F_REQUERIDOS="${PAMU2F_REQUERIDOS-hyprlock}"
+PAMU2F_REQUERIDOS="${PAMU2F_REQUERIDOS-hyprlock sddm}"
 
 # pamu2f_modo SERVICIO — imprime `required` o `sufficient` según PAMU2F_REQUERIDOS.
 pamu2f_modo() {
