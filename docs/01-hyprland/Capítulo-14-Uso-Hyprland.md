@@ -169,7 +169,7 @@ La pantalla se apaga 5 minutos después del bloqueo; si ese momento coincide o p
 
 ### Protector de pantalla
 
-El protector es una lluvia de `cmatrix` a pantalla completa en **todos los monitores**: abre una terminal `alacritty` con la clase `org.cachyos.screensaver` en cada monitor. Se cierra con una tecla o al mover el mouse, y al cerrarse una ventana se cierran todas. Con el bloqueo automático activo, al cerrarse abre `hyprlock` y pide la contraseña, igual que `Super + L`; si el bloqueo está en Nunca, cierra sin contraseña. Para probarlo sin esperar:
+El protector es una lluvia de `cmatrix` en una terminal `alacritty` (clase `org.cachyos.screensaver`) abierta en **cada monitor**. El objetivo es pantalla completa, pero hoy en `le-fibex` las ventanas salen más pequeñas que el monitor (issue #57); el bloqueo sí cubre todos los monitores. Se cierra con una tecla o al mover el mouse, y al cerrarse una ventana se cierran todas. Con el bloqueo automático activo, al cerrarse abre `hyprlock` y pide la contraseña, igual que `Super + L`; si el bloqueo está en Nunca, cierra sin contraseña. Para probarlo sin esperar:
 
 ```bash
 ~/.local/bin/screensaver --bloquear

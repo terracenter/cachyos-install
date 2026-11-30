@@ -36,7 +36,7 @@ Instalador reproducible basado en CachyOS + Omarchy + personalizaciones propias:
 - [ ] YubiKey pendiente: SSH con la llave (#52); segunda llave, PIN y huella real (#53); mensajes propios en el bloqueo («pulsa la llave» / «debes tener la llave»).
 - [ ] Escritorio y aplicaciones validados en hardware real.
 - [ ] Issues abiertos: #2 (volumen), #3 (menú Pantalla y Energía), #4 (mover ventanas en dwindle).
-- [ ] Protector de pantalla tipo matrix (`screensaver`, `cmatrix`) que pide la clave al cerrar, como `hyprlock` (#3): implementado (en todos los monitores) y probado con `hyprland/probar-energia.sh`; falta validarlo en la laptop `le-fibex` (Intel, 2 monitores) y en un equipo AMD.
+- [ ] Protector de pantalla tipo matrix (`screensaver`, `cmatrix`) que pide la clave al cerrar, como `hyprlock` (#3): abre una ventana por monitor y bloquea ambos (probado con `hyprland/probar-energia.sh` y en `le-fibex`, 2 monitores), pero en hardware las ventanas no quedan a pantalla completa (#57); falta corregirlo y validarlo en un equipo AMD.
 
 ## Fase 3 — Temas y experiencia visual
 
