@@ -41,6 +41,7 @@ MODULOS=(
     hyprland/install/apps/dev-tools.sh
     hyprland/install/apps/terminal-neovim.sh
     hyprland/install/apps/yubikey.sh
+    hyprland/install/apps/yubikey-login.sh
 )
 directas=""
 for m in "${MODULOS[@]}"; do
@@ -124,6 +125,80 @@ mkdir -p "$HOME/.local/share/com.yubico.yubioath"
 caso "yubikey: con copia manual de Authenticator lo avisa" "1" "$(grep -c 'copia manual' "$DIR/salida-yubikey")"
 rm -r "$HOME/.local/share/com.yubico.yubioath"
 
+# YubiKey login (pam_u2f): se prueba contra una copia de /etc/pam.d con los archivos reales de le-fibex
+# (sudo, hyprlock, sddm) y un pamu2fcfg simulado. sudo ejecuta de verdad (solo toca la copia temporal).
+PAMD="$DIR/pam.d"
+mkdir -p "$PAMD"
+restaurar_pam() {
+    printf '#%%PAM-1.0\nauth        include        system-auth\naccount        include        system-auth\nsession        include        system-auth\nsession        optional    pam_systemd.so class=none\n' > "$PAMD/sudo"
+    printf '# PAM configuration file for hyprlock\n# the '"'"'login'"'"' configuration file (see /etc/pam.d/login)\n\nauth        include     login\n' > "$PAMD/hyprlock"
+    printf '#%%PAM-1.0\n\nauth        include     system-login\n-auth       optional    pam_gnome_keyring.so\n\naccount     include     system-login\n' > "$PAMD/sddm"
+    rm -f "$PAMD"/*.bak-cachyos-install "$HOME/.config/Yubico/u2f_keys"
+}
+pamu2fcfg() { echo "pamu2fcfg $*" >> "$LOG"; printf '%s:KEYHANDLE,PUBKEY,es256,+presence\n' "${USER:-prueba}"; }
+export -f pamu2fcfg 2> /dev/null
+sudo() { echo "sudo $*" >> "$LOG"; "$@"; }
+export -f sudo 2> /dev/null
+login() { (YUBIKEY_LOGIN_PAM_DIR="$PAMD" source "$RAIZ/hyprland/install/apps/yubikey-login.sh") > "$DIR/salida-login" 2>&1; }
+
+USER=prueba
+restaurar_pam; : > "$LOG"; INSTALLED=()
+login
+caso "yubikey-login: termina bien" "0" "$?"
+caso "yubikey-login: instala pam-u2f" "1" "$(grep -c -E '^(pacman|paru) -S --needed --noconfirm pam-u2f' "$LOG")"
+caso "yubikey-login: registra con el mismo origin/appid que usa PAM" \
+    "pamu2fcfg -u prueba -o pam://cachyos-install -i pam://cachyos-install" "$(grep '^pamu2fcfg' "$LOG")"
+caso "yubikey-login: u2f_keys con permisos 600" "600" "$(stat -c %a "$HOME/.config/Yubico/u2f_keys")"
+caso "yubikey-login: u2f_keys guarda la llave del usuario" "1" "$(grep -c '^prueba:KEYHANDLE' "$HOME/.config/Yubico/u2f_keys")"
+for s in sudo hyprlock sddm; do
+    caso "yubikey-login: $s lleva pam_u2f una sola vez" "1" "$(grep -c 'pam_u2f.so' "$PAMD/$s")"
+    caso "yubikey-login: $s tiene su copia .bak-cachyos-install" "1" "$([[ -e "$PAMD/$s.bak-cachyos-install" ]] && echo 1 || echo 0)"
+    caso "yubikey-login: $s sigue con la contraseña (include) como respaldo" "1" \
+        "$(grep -cE '^auth +include +(system-auth|login|system-login)$' "$PAMD/$s")"
+done
+caso "yubikey-login: en sudo la llave va antes del include (sufficient)" "auth        sufficient    pam_u2f.so cue origin=pam://cachyos-install appid=pam://cachyos-install" \
+    "$(grep -B1 -m1 'include' "$PAMD/sudo" | head -1)"
+caso "yubikey-login: sudo conserva el resto del archivo" "0" "$(diff <(grep -v pam_u2f "$PAMD/sudo") "$PAMD/sudo.bak-cachyos-install" > /dev/null; echo $?)"
+caso "yubikey-login: sddm conserva la línea -auth opcional detrás de la llave" "1" "$(grep -c '^-auth       optional    pam_gnome_keyring.so' "$PAMD/sddm")"
+for s in sudo hyprlock sddm; do
+    caso "yubikey-login: en $s la PRIMERA línea auth es la de la llave" "1" "$(awk '/^auth/ {print; exit}' "$PAMD/$s" | grep -c 'pam_u2f.so')"
+done
+
+# Segunda corrida: idempotente (no duplica ni toca las copias ni vuelve a pedir la llave)
+cp "$PAMD/sudo" "$DIR/sudo-1"
+: > "$LOG"
+login
+caso "yubikey-login: segunda corrida termina bien" "0" "$?"
+caso "yubikey-login: segunda corrida no cambia sudo" "0" "$(cmp -s "$PAMD/sudo" "$DIR/sudo-1"; echo $?)"
+caso "yubikey-login: segunda corrida no vuelve a registrar la llave" "0" "$(grep -c '^pamu2fcfg' "$LOG")"
+caso "yubikey-login: segunda corrida no sobrescribe la copia original" "0" "$(grep -c pam_u2f "$PAMD/sudo.bak-cachyos-install")"
+caso "yubikey-login: segunda corrida no hace sudo install" "0" "$(grep -c '^sudo install' "$LOG")"
+
+# Solo un servicio (para validar de uno en uno en la laptop)
+restaurar_pam; : > "$LOG"
+(YUBIKEY_LOGIN_SERVICIOS="sudo" YUBIKEY_LOGIN_PAM_DIR="$PAMD" source "$RAIZ/hyprland/install/apps/yubikey-login.sh") > "$DIR/salida-login" 2>&1
+caso "yubikey-login: YUBIKEY_LOGIN_SERVICIOS=sudo toca solo sudo" "1 0 0" \
+    "$(grep -c pam_u2f "$PAMD/sudo") $(grep -c pam_u2f "$PAMD/hyprlock") $(grep -c pam_u2f "$PAMD/sddm")"
+
+# Sin registro de la llave (no conectada o sin tocar): no toca PAM y falla con aviso
+restaurar_pam; : > "$LOG"
+pamu2fcfg() { echo "pamu2fcfg $*" >> "$LOG"; return 1; }
+(YUBIKEY_LOGIN_PAM_DIR="$PAMD" source "$RAIZ/hyprland/install/apps/yubikey-login.sh") > "$DIR/salida-login" 2>&1
+caso "yubikey-login: sin registro de la llave sale con error" "1" "$?"
+caso "yubikey-login: sin registro no toca ningún archivo PAM" "0" "$(cat "$PAMD"/sudo "$PAMD"/hyprlock "$PAMD"/sddm | grep -c pam_u2f)"
+caso "yubikey-login: sin registro avisa" "1" "$(grep -c 'No se obtuvo registro' "$DIR/salida-login")"
+
+# Servicio sin ninguna línea auth: se omite sin romper nada
+restaurar_pam; : > "$LOG"
+pamu2fcfg() { printf '%s:KH,PK,es256,+presence\n' "${USER:-prueba}"; }
+printf 'account include system-auth\n' > "$PAMD/hyprlock"
+(YUBIKEY_LOGIN_SERVICIOS="hyprlock" YUBIKEY_LOGIN_PAM_DIR="$PAMD" source "$RAIZ/hyprland/install/apps/yubikey-login.sh") > "$DIR/salida-login" 2>&1
+caso "yubikey-login: archivo sin línea auth se omite con aviso" "1" "$(grep -c 'no tiene ninguna línea auth' "$DIR/salida-login")"
+caso "yubikey-login: archivo sin línea auth queda intacto" "account include system-auth" "$(cat "$PAMD/hyprlock")"
+# Se devuelve el sudo simulado original para el resto de la prueba
+sudo() { if [[ "$1" == pacman ]]; then "$@"; else echo "sudo $*" >> "$LOG"; fi; }
+export -f sudo 2> /dev/null
+
 # Selección de módulos de install-hyprland-apps.sh: se copia el instalador real a un árbol de prueba
 # cuyos módulos solo anotan su nombre, así se comprueba qué módulos corre cada llamada.
 FAKE="$DIR/fake"
@@ -131,7 +206,7 @@ mkdir -p "$FAKE/hyprland/install/basico" "$FAKE/hyprland/install/apps" "$FAKE/li
 cp "$RAIZ/hyprland/install-hyprland-apps.sh" "$FAKE/hyprland/"
 : > "$FAKE/hyprland/install/basico/helpers.sh"
 : > "$FAKE/lib/paquetes.sh"
-for m in terminal-neovim shell-tools dev-tools ia navegadores guis vms-pdfs gaming yubikey; do
+for m in terminal-neovim shell-tools dev-tools ia navegadores guis vms-pdfs gaming yubikey yubikey-login; do
     printf 'echo "MODULO %s"\n' "$m" > "$FAKE/hyprland/install/apps/$m.sh"
 done
 apps() { bash "$FAKE/hyprland/install-hyprland-apps.sh" "$@" 2> /dev/null | grep '^MODULO ' | sed 's/^MODULO //' | tr '\n' ' '; }

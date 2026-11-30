@@ -1,0 +1,70 @@
+#!/bin/bash
+# Login con YubiKey (pam_u2f): sudo, bloqueo de pantalla (hyprlock) y SDDM.
+# Opcional: solo se instala si lo nombras (`bash hyprland/install-hyprland-apps.sh yubikey-login`).
+# Qué hace, en orden:
+#   1. Instala pam-u2f.
+#   2. Registra tu llave (te pide tocarla) en ~/.config/Yubico/u2f_keys. Sin registro NO toca PAM.
+#   3. Agrega `auth sufficient pam_u2f.so` a los servicios de PAM, con copia previa (*.bak-cachyos-install).
+# La contraseña sigue funcionando siempre: la llave es una vía más para entrar, no la única.
+# Servicios por defecto: sudo hyprlock sddm. Para ir de uno en uno: YUBIKEY_LOGIN_SERVICIOS="sudo".
+# Para revertir un servicio: sudo cp /etc/pam.d/<servicio>.bak-cachyos-install /etc/pam.d/<servicio>
+# shellcheck source=lib/pam-u2f.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/pam-u2f.sh"
+
+PAM_DIR="${YUBIKEY_LOGIN_PAM_DIR:-/etc/pam.d}"
+read -r -a SERVICIOS_PAM <<< "${YUBIKEY_LOGIN_SERVICIOS:-sudo hyprlock sddm}"
+AUTHFILE="${XDG_CONFIG_HOME:-$HOME/.config}/Yubico/u2f_keys"
+USUARIO="${USER:-$(id -un)}"
+
+step "Configurando el login con YubiKey (pam_u2f): ${SERVICIOS_PAM[*]}"
+
+if ! pkg_install pam-u2f > /dev/null 2>&1; then
+  warn "Falló la instalación de pam-u2f: no se toca PAM"
+  return 1
+fi
+
+# ── Registro de la llave ─────────────────────────────────────────────────────
+if grep -q "^${USUARIO}:" "$AUTHFILE" 2> /dev/null; then
+  ok "La llave ya está registrada en $AUTHFILE"
+else
+  step "Registrando la YubiKey: conéctala y tócala cuando parpadee"
+  registro="$(pamu2fcfg -u "$USUARIO" -o "$PAMU2F_ORIGEN" -i "$PAMU2F_ORIGEN")"
+  if [[ -z "$registro" ]]; then
+    warn "No se obtuvo registro de la llave (¿conectada y tocada a tiempo?). No se toca PAM."
+    return 1
+  fi
+  mkdir -p "$(dirname "$AUTHFILE")"
+  (umask 077 && printf '%s\n' "$registro" >> "$AUTHFILE")
+  chmod 600 "$AUTHFILE"
+  ok "Llave registrada en $AUTHFILE"
+fi
+
+# ── PAM ──────────────────────────────────────────────────────────────────────
+for servicio in "${SERVICIOS_PAM[@]}"; do
+  archivo="$PAM_DIR/$servicio"
+  if [[ ! -f "$archivo" ]]; then
+    warn "No existe $archivo: se omite $servicio"
+    continue
+  fi
+  if pamu2f_configurado "$archivo"; then
+    ok "$servicio ya tiene pam_u2f"
+    continue
+  fi
+  nuevo="$(mktemp)"
+  if ! pamu2f_insertar "$archivo" "$nuevo"; then
+    warn "$archivo no tiene ninguna línea auth: se omite $servicio"
+    rm -f "$nuevo"
+    continue
+  fi
+  # La copia se hace una sola vez: si ya existe se conserva la original.
+  [[ -e "$archivo.bak-cachyos-install" ]] || sudo cp -p "$archivo" "$archivo.bak-cachyos-install"
+  sudo install -m 644 "$nuevo" "$archivo"
+  rm -f "$nuevo"
+  if pamu2f_configurado "$archivo"; then
+    ok "$servicio: la llave ya entra (copia en $archivo.bak-cachyos-install)"
+  else
+    warn "$servicio: no se pudo comprobar pam_u2f en $archivo"
+  fi
+done
+
+ok "Login con YubiKey configurado. Prueba: sudo -k && sudo true (conectada, te pide tocarla)"
