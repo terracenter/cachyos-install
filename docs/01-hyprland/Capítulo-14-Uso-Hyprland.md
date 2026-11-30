@@ -204,6 +204,88 @@ La firma gráfica privada se busca en:
 
 No se almacena en Git.
 
+## Llave YubiKey: sudo, bloqueo y SDDM
+
+Esta sección aplica solo si instalaste los módulos opcionales `yubikey-login` y `yubikey-bloqueo` (ver el Capítulo 12). Con ellos, la YubiKey queda como segundo paso del bloqueo de pantalla y de SDDM.
+
+### Qué es la llave y qué no es
+
+- La YubiKey 5C NFC **no tiene lector de huella**. El «toque» es un sensor que detecta que hay un dedo encima: sirve cualquier dedo y solo prueba que una persona está presente.
+- Una huella real exigiría una YubiKey Bio o `fprintd` en la laptop. No está en este instalador.
+
+### Cómo se entra en cada servicio
+
+| Servicio | Qué pide | Si falta la llave |
+|---|---|---|
+| `sudo` | La llave **o** la contraseña | Entras con la contraseña |
+| Bloqueo de pantalla (`hyprlock`) | La contraseña **y** tocar la llave | No entras |
+| SDDM (pantalla de inicio de sesión) | La contraseña **y** tocar la llave | No entras |
+
+El orden es siempre el mismo: **primero escribes la contraseña y luego tocas la llave**. Tras la contraseña, en el bloqueo de pantalla aparece `Please touch the FIDO authenticator` y la luz de la llave parpadea: ahí la tocas. Ese texto lo pone `pam_u2f` (opción `cue`); cambiarlo o avisar «no hay llave» no está hecho todavía.
+
+En SDDM la contraseña se escribe siempre. Por eso el llavero de GNOME (`gnome-keyring`) se abre igual que antes: recibe esa contraseña. Con «solo la llave» quedaría cerrado.
+
+### Bloqueo al sacar la llave
+
+Si sacas la YubiKey con la sesión abierta, la pantalla se bloquea sola. Para volver a entrar necesitas la contraseña y la llave conectada. Si ya estaba bloqueada, no pasa nada.
+
+Cómo funciona: una regla de udev (`/etc/udev/rules.d/90-yubikey-bloqueo.rules`) ejecuta `loginctl lock-sessions` al detectar que se retiró un dispositivo USB del fabricante `1050` (Yubico). `hypridle` recibe la orden y lanza `hyprlock`, igual que el bloqueo por inactividad. La regla busca en `PRODUCT` porque `ID_VENDOR_ID` e `ID_MODEL_ID` solo existen al conectar, no al sacar.
+
+### Modo rescate: perdí la llave o no la tengo
+
+Con la llave exigida, si la pierdes o se daña no podrías pasar el bloqueo. La salida es la consola de texto (TTY), que usa `login` y **no pide la llave**.
+
+1. En la pantalla bloqueada pulsa `Ctrl + Alt + F3`. Aparece una pantalla de texto con `login:`.
+2. Escribe tu usuario y tu contraseña.
+3. Corre el script de rescate (te pide la contraseña de `sudo`):
+
+   ```bash
+   bash ~/cachyos-install/hyprland/rescate-yubikey.sh
+   ```
+
+4. Anota la tecla que el script indica al final y vuelve con ella. En la laptop `le-fibex` es `Ctrl + Alt + F1`.
+5. En la pantalla bloqueada escribe **solo la contraseña**. Ya no pide la llave.
+
+El script restaura `hyprlock` y `sddm` desde las copias `/etc/pam.d/<servicio>.bak-cachyos-install` que hizo el instalador. No toca `sudo`.
+
+Salida de ejemplo, cuando restaura (las líneas son cortas porque la consola de texto de la laptop mide unos 32 caracteres y corta las largas):
+
+```text
+=== Rescate YubiKey
+  ✔ hyprlock: restaurado
+  ✔ sddm: restaurado
+=== VUELVE con Ctrl+Alt+F1
+    y escribe tu contraseña
+=== Para exigir la llave:
+    módulo yubikey-login
+```
+
+Si un servicio no tiene copia dice `sin copia, no se toca`; si ya estaba restaurado dice `ya estaba restaurado`. Si no encuentra la sesión gráfica, sugiere `Ctrl + Alt + F1 (o F2)`.
+
+Si el script falla (`✘ ... NO se pudo restaurar`) imprime el comando manual, que son tres líneas:
+
+```bash
+sudo cp -p \
+  /etc/pam.d/hyprlock.bak-cachyos-install \
+  /etc/pam.d/hyprlock
+```
+
+Para volver a exigir la llave después del rescate:
+
+```bash
+bash ~/cachyos-install/hyprland/install-hyprland-apps.sh yubikey-login
+```
+
+### Límites de seguridad (leer)
+
+- La consola de texto y SSH aceptan la contraseña sin la llave. Es la puerta de rescate y también la deja abierta a quien conozca la contraseña.
+- La laptop `le-fibex` no tiene cifrado de disco (LUKS). La llave protege contra alguien que sabe tu contraseña y se sienta frente al equipo; no protege contra el robo del equipo.
+- Hay una sola llave registrada. Si se pierde, el rescate de arriba es la salida. Registrar una segunda llave está en la investigación pendiente (issue #53).
+
+### Error común: `FIDO_ERR_OPERATION_DENIED` al registrar
+
+Al registrar la llave, el instalador pide tocarla cuando parpadee. Si el toque no llega a tiempo, `pamu2fcfg` termina con `FIDO_ERR_OPERATION_DENIED`. No es un daño: el instalador reintenta hasta 3 veces. Pulsa Enter, espera el parpadeo y toca la llave con el dedo.
+
 ## Teclas multimedia
 
 | Tecla | Acción |
