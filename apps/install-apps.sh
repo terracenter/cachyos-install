@@ -109,7 +109,7 @@ post_rpi() {
 # ─── Principal ────────────────────────────────────────────────────────────────
 
 main() {
-    local g usar_tui=true
+    local g usar_tui=true modo_tui=false
     local -a items
 
     case "${1:-}" in
@@ -124,6 +124,7 @@ main() {
     command -v paru &>/dev/null || die "paru no está disponible. Instala primero el escritorio."
 
     if $usar_tui && apps_tui_disponible; then
+        modo_tui=true
         apps_seleccionar_tui || die "Selección cancelada: no se instaló nada."
     else
         if $usar_tui && [[ -t 0 && -t 1 ]]; then
@@ -137,13 +138,16 @@ main() {
         return 0
     fi
 
-    echo -e "\n${BOLD}Resumen de Selección:${NC}"
-    for g in "${APPS_GRUPOS[@]}"; do
-        if [[ -n "${APPS_SEL[$g]:-}" ]]; then info "✓ ${GRUPO_NOMBRE[$g]}: ${APPS_SEL[$g]}"; fi
-    done
-    if [[ -n "${APPS_SEL[rpi]:-}" ]]; then info "  (Raspberry Pi Imager lleva una regla de polkit para $USER)"; fi
-
-    confirm "¿Proceder con la instalación de los paquetes seleccionados?" || die "Instalación de aplicaciones cancelada."
+    if $modo_tui; then
+        apps_confirmar_tui || die "Instalación de aplicaciones cancelada."
+    else
+        echo -e "\n${BOLD}Resumen de Selección:${NC}"
+        for g in "${APPS_GRUPOS[@]}"; do
+            if [[ -n "${APPS_SEL[$g]:-}" ]]; then info "✓ ${GRUPO_NOMBRE[$g]}: ${APPS_SEL[$g]}"; fi
+        done
+        if [[ -n "${APPS_SEL[rpi]:-}" ]]; then info "  (Raspberry Pi Imager lleva una regla de polkit para $USER)"; fi
+        confirm "¿Proceder con la instalación de los paquetes seleccionados?" || die "Instalación de aplicaciones cancelada."
+    fi
 
     step "Instalando paquetes seleccionados..."
     for g in "${APPS_GRUPOS[@]}"; do

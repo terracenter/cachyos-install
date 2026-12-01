@@ -122,6 +122,14 @@ cola "OK dev rpi"; tui
 caso "tui: pantalla de grupos con --checklist y --separate-output" 1 "$(sed -n '1p' "$STUB_LOG" | grep -c -e '--separate-output --checklist')"
 caso "tui: los 9 grupos aparecen sin marcar" 9 "$(sed -n '1p' "$STUB_LOG" | grep -o ' OFF' | wc -l)"
 
+APPS_SEL=([rpi]=rpi-imager [dev]="neovim docker")
+cola "YES"; apps_confirmar_tui; RC=$?
+caso "confirmar tui: Sí devuelve 0" 0 "$RC"
+caso "confirmar tui: el resumen lleva los grupos y la nota de polkit" 3 "$(grep -o 'Desarrollo: neovim docker\|Raspberry Pi Imager: rpi-imager\|regla de polkit' "$STUB_LOG" | wc -l)"
+caso "confirmar tui: es una pantalla --yesno" 1 "$(grep -c -e '--yesno' "$STUB_LOG")"
+cola "NO"; apps_confirmar_tui; RC=$?
+caso "confirmar tui: No devuelve 1" 1 "$RC"
+
 apps_tui_disponible < /dev/null
 caso "tui no disponible sin terminal" 1 "$?"
 
@@ -131,6 +139,7 @@ caso "install-apps.sh carga el catálogo" 1 "$(grep -c 'lib/apps-catalogo.sh"$' 
 caso "install-apps.sh carga el menú" 1 "$(grep -c 'lib/apps-menu.sh"$' "$APPS")"
 caso "install-apps.sh elige pantalla si hay TUI" 1 "$(grep -c 'apps_tui_disponible; then' "$APPS")"
 caso "install-apps.sh cae a texto si no hay TUI" 1 "$(grep -c '^        apps_seleccionar_texto$' "$APPS")"
+caso "install-apps.sh confirma por pantalla en modo TUI" 1 "$(grep -c 'apps_confirmar_tui ||' "$APPS")"
 caso "install-apps.sh cancelar en pantalla no instala" 1 "$(grep -c 'Selección cancelada' "$APPS")"
 caso "install-apps.sh ya no trae listas PKGS_ sueltas" 0 "$(grep -c '^PKGS_' "$APPS")"
 caso "toda función post_<id> corresponde a un grupo" "" "$(for f in $(grep -o '^post_[a-z]*' "$APPS" | sort -u); do id="${f#post_}"; [[ " ${APPS_GRUPOS[*]} " == *" $id "* ]] || echo -n "$id "; done)"

@@ -99,3 +99,19 @@ apps_seleccionar_tui() {
     done
     return 0
 }
+
+# Pantalla final de confirmación con el resumen de lo elegido. 0 = proceder, otro = cancelar.
+apps_confirmar_tui() {
+    local g texto="" lineas=0 filas alto
+    for g in "${APPS_GRUPOS[@]}"; do
+        [[ -n "${APPS_SEL[$g]:-}" ]] || continue
+        texto+="* ${GRUPO_NOMBRE[$g]}: ${APPS_SEL[$g]}\n\n"
+        lineas=$((lineas + 2))
+    done
+    [[ -z "${APPS_SEL[rpi]:-}" ]] || { texto+="Raspberry Pi Imager abrirá sin pedir clave: se crea una regla de polkit solo para tu usuario.\n\n"; lineas=$((lineas + 3)); }
+    filas="$(tput lines 2> /dev/null || echo 24)"
+    alto=$((lineas + 9))
+    [[ $alto -le $((filas - 2)) ]] || alto=$((filas - 2))
+    "${APPS_TUI_CMD:-whiptail}" --title "Confirmar instalación" --scrolltext \
+        --yesno "Se instalará lo siguiente:\n\n${texto}¿Proceder con la instalación?" "$alto" 78
+}
