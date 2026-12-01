@@ -109,11 +109,12 @@ post_rpi() {
 # ─── Principal ────────────────────────────────────────────────────────────────
 
 main() {
-    local g
+    local g usar_tui=true
     local -a items
 
     case "${1:-}" in
-        "" | --no-tui) ;;
+        "") ;;
+        --no-tui) usar_tui=false ;;
         *) die "Opción desconocida: $1 (usa --no-tui o ninguna)" ;;
     esac
 
@@ -122,7 +123,14 @@ main() {
     [[ $EUID -ne 0 ]] || die "No ejecutes este script como root. Usa tu usuario normal."
     command -v paru &>/dev/null || die "paru no está disponible. Instala primero el escritorio."
 
-    apps_seleccionar_texto
+    if $usar_tui && apps_tui_disponible; then
+        apps_seleccionar_tui || die "Selección cancelada: no se instaló nada."
+    else
+        if $usar_tui && [[ -t 0 && -t 1 ]]; then
+            info "Menú de pantalla no disponible (falta whiptail: paquete libnewt); se usan preguntas s/N."
+        fi
+        apps_seleccionar_texto
+    fi
 
     if [[ ${#APPS_SEL[@]} -eq 0 ]]; then
         info "No elegiste nada: no se instala ninguna aplicación."
