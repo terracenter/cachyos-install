@@ -43,7 +43,7 @@ caso "ids de grupo sin espacios ni mayúsculas" 0 "$(printf '%s\n' "${APPS_GRUPO
 caso "ningún campo lleva comillas ni saltos (rompería whiptail)" 0 "$(for g in "${APPS_GRUPOS[@]}"; do echo "${GRUPO_NOMBRE[$g]}|${GRUPO_DESC[$g]}"; done | grep -c '["`$\\]')"
 
 # ── No se perdió ningún paquete respecto al instalador anterior ──────────────
-esperados="neovim lazygit github-cli rust llvm clang dotnet-runtime-9.0 ruby luarocks mise tree-sitter-cli python-poetry-core python-terminaltexteffects python-gobject mariadb-libs postgresql-libs libqalculate libyaml libsecret docker docker-buildx docker-compose lazydocker ufw-docker visual-studio-code-bin qemu-full virt-manager swtpm libreoffice-fresh evince xournalpp pinta gnome-calculator obsidian typora cups cups-browsed cups-filters cups-pdf system-config-printer dropbox megasync-bin nftables lynis nmap wireshark-qt tcpdump netcat socat bauh rpi-imager firefox google-chrome brave-bin opera microsoft-edge-stable-bin"
+esperados="neovim lazygit github-cli rust llvm clang dotnet-runtime-9.0 ruby luarocks mise tree-sitter-cli python-poetry-core python-terminaltexteffects python-gobject mariadb-libs postgresql-libs libqalculate libyaml libsecret docker docker-buildx docker-compose lazydocker ufw-docker visual-studio-code-bin qemu-full virt-manager swtpm libreoffice-fresh evince xournalpp pinta gnome-calculator obsidian typora cups cups-browsed cups-filters cups-pdf system-config-printer dropbox megasync-bin nftables lynis nmap wireshark-qt tcpdump netcat socat bauh rpi-imager xorg-xhost firefox google-chrome brave-bin opera microsoft-edge-stable-bin"
 faltan=""
 for p in $esperados; do grep -qx "$p" <<< "$todos" || faltan+="$p "; done
 caso "están todos los paquetes del instalador anterior" "" "$faltan"

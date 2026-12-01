@@ -86,7 +86,7 @@ rechaza "archivo con ruta" "$ACCION" ../49-x.rules freddy
 # ── Instalador: el grupo rpi está cableado (catálogo + install-apps.sh) ──────
 APPS="$RAIZ/apps/install-apps.sh"
 CAT="$RAIZ/lib/apps-catalogo.sh"
-caso "el catálogo trae rpi-imager en el grupo rpi" 1 "$(grep -c '^GRUPO_ITEMS\[rpi\]="rpi-imager"$' "$CAT")"
+caso "el catálogo trae rpi-imager en el grupo rpi" 1 "$(grep -c '^GRUPO_ITEMS\[rpi\]="rpi-imager xorg-xhost"$' "$CAT")"
 caso "el grupo rpi está en APPS_GRUPOS" 1 "$(grep -c '^APPS_GRUPOS=(.* rpi .*)$' "$CAT")"
 caso "el grupo avisa que abre sin pedir clave" 1 "$(grep -c '^GRUPO_DESC\[rpi\]=.*sin pedir clave' "$CAT")"
 caso "install-apps.sh instala con paru_install por grupo" 1 "$(grep -c 'paru_install "${items\[@\]}"' "$APPS")"

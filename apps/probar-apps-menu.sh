@@ -44,7 +44,7 @@ caso "texto: responder N a todo no elige nada" 0 "${#APPS_SEL[@]}"
 
 APPS_SEL=(); RESP="Raspberry"
 apps_seleccionar_texto
-caso "texto: solo Raspberry Pi Imager" "rpi=rpi-imager;" "$(resumen)"
+caso "texto: solo Raspberry Pi Imager" "rpi=rpi-imager xorg-xhost;" "$(resumen)"
 
 APPS_SEL=(); RESP="Desarrollo"
 apps_seleccionar_texto
@@ -60,7 +60,7 @@ caso "texto: un solo navegador" "browsers=opera;" "$(resumen)"
 
 APPS_SEL=(); RESP="Desarrollo|Impresión|Raspberry|Instalar firefox"
 apps_seleccionar_texto
-caso "texto: varios grupos a la vez" "dev=${GRUPO_ITEMS[dev]};print=${GRUPO_ITEMS[print]};rpi=rpi-imager;browsers=firefox;" "$(resumen)"
+caso "texto: varios grupos a la vez" "dev=${GRUPO_ITEMS[dev]};print=${GRUPO_ITEMS[print]};rpi=rpi-imager xorg-xhost;browsers=firefox;" "$(resumen)"
 
 # ── Modo pantalla (whiptail simulado con una cola de respuestas) ─────────────
 TMP="$(mktemp -d)"
@@ -94,7 +94,7 @@ caso "tui: sin grupos no elige nada ni pregunta más" "" "$(resumen)"
 caso "tui: sin grupos solo se mostró una pantalla" 1 "$(wc -l < "$STUB_LOG")"
 
 cola "OK rpi dev"; tui
-caso "tui: grupos sin personalizar traen sus valores por defecto" "dev=${GRUPO_ITEMS[dev]};rpi=rpi-imager;" "$(resumen)"
+caso "tui: grupos sin personalizar traen sus valores por defecto" "dev=${GRUPO_ITEMS[dev]};rpi=rpi-imager xorg-xhost;" "$(resumen)"
 
 cola "OK dev personalizar" "OK neovim docker"; tui
 caso "tui: personalizar elige aplicaciones del grupo" "dev=neovim docker;" "$(resumen)"
@@ -130,7 +130,7 @@ caso "tui: personalizar con grupos marcados solo recorre esos" "qemu=swtpm;" "$(
 caso "tui: nunca hay pregunta --yesno al elegir" 0 "$(grep -c -e '--yesno' "$STUB_LOG")"
 caso "tui: personalizar no queda como grupo elegido" 0 "$([[ -n "${APPS_SEL[personalizar]:-}" ]] && echo 1 || echo 0)"
 
-APPS_SEL=([rpi]=rpi-imager [dev]="neovim docker")
+APPS_SEL=([rpi]="rpi-imager xorg-xhost" [dev]="neovim docker")
 cola "YES"; apps_confirmar_tui; RC=$?
 caso "confirmar tui: Sí devuelve 0" 0 "$RC"
 caso "confirmar tui: el resumen lleva los grupos y la nota de polkit" 3 "$(grep -o 'Desarrollo: neovim docker\|Raspberry Pi Imager: rpi-imager\|regla de polkit' "$STUB_LOG" | wc -l)"

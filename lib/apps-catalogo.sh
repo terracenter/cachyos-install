@@ -114,8 +114,9 @@ ITEM_DESC[bauh]="Tienda de aplicaciones GUI (AUR)"
 # ─── Raspberry Pi Imager ─────────────────────────────────────────────────────
 GRUPO_NOMBRE[rpi]="Raspberry Pi Imager"
 GRUPO_DESC[rpi]="Graba sistemas operativos. Abre sin pedir clave: crea una regla de polkit solo para tu usuario."
-GRUPO_ITEMS[rpi]="rpi-imager"
+GRUPO_ITEMS[rpi]="rpi-imager xorg-xhost"
 ITEM_DESC[rpi-imager]="Grabador de imágenes de Raspberry Pi"
+ITEM_DESC[xorg-xhost]="xhost: rpi-imager lo usa para darle a root acceso a tu pantalla"
 
 # ─── Navegadores ─────────────────────────────────────────────────────────────
 GRUPO_NOMBRE[browsers]="Navegadores adicionales"
