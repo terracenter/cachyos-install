@@ -6,7 +6,7 @@
 #
 # Modos:
 #   apps_seleccionar_tui     menú de pantalla con whiptail (como tasksel): 1) grupos con casillas,
-#                            2) opcional, las aplicaciones de cada grupo con casillas.
+#                            2) opcional (casilla «personalizar»), las aplicaciones de cada grupo.
 #                            Código 0 = listo (puede no haber elegido nada), 2 = canceló.
 #   apps_seleccionar_texto   pregunta s/N grupo por grupo (sin TUI, sin terminal o con --no-tui)
 #
@@ -62,23 +62,25 @@ _apps_checklist() {
 }
 
 apps_seleccionar_tui() {
-    local cmd="${APPS_TUI_CMD:-whiptail}"
     local g p estado salida personalizar=false
-    local -a args grupos elegidos
+    local -a args marcados grupos elegidos
 
+    # Como tasksel: una entrada más en la misma lista abre la selección una por una.
     args=()
     for g in "${APPS_GRUPOS[@]}"; do
         args+=("$g" "${GRUPO_NOMBRE[$g]} - ${GRUPO_DESC[$g]}" OFF)
     done
+    args+=(personalizar "Elegir aplicaciones una por una (de los grupos marcados, o de todos si no marcas ninguno)" OFF)
     salida="$(_apps_checklist "Aplicaciones opcionales" \
         "Elige los grupos. Espacio marca, Enter acepta, Esc cancela." "${args[@]}")" || return 2
-    mapfile -t grupos <<< "$salida"
-    [[ -n "${grupos[0]:-}" ]] || return 0
+    mapfile -t marcados <<< "$salida"
 
-    if "$cmd" --title "Aplicaciones opcionales" --defaultno \
-        --yesno "¿Quieres elegir las aplicaciones de cada grupo una por una?\n\nSi respondes No se instala todo lo marcado por defecto en cada grupo." 11 70; then
-        personalizar=true
-    fi
+    grupos=()
+    for g in "${marcados[@]}"; do
+        if [[ "$g" == personalizar ]]; then personalizar=true; elif [[ -n "$g" ]]; then grupos+=("$g"); fi
+    done
+    if $personalizar && [[ ${#grupos[@]} -eq 0 ]]; then grupos=("${APPS_GRUPOS[@]}"); fi
+    [[ ${#grupos[@]} -gt 0 ]] || return 0
 
     for g in "${grupos[@]}"; do
         if $personalizar || [[ "${GRUPO_UNO_A_UNO[$g]:-}" == 1 ]]; then

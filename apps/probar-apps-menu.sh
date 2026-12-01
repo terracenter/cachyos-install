@@ -93,34 +93,42 @@ caso "tui: aceptar sin marcar nada devuelve 0" 0 "$RC"
 caso "tui: sin grupos no elige nada ni pregunta más" "" "$(resumen)"
 caso "tui: sin grupos solo se mostró una pantalla" 1 "$(wc -l < "$STUB_LOG")"
 
-cola "OK rpi dev" "NO"; tui
+cola "OK rpi dev"; tui
 caso "tui: grupos sin personalizar traen sus valores por defecto" "dev=${GRUPO_ITEMS[dev]};rpi=rpi-imager;" "$(resumen)"
 
-cola "OK dev" "YES" "OK neovim docker"; tui
+cola "OK dev personalizar" "OK neovim docker"; tui
 caso "tui: personalizar elige aplicaciones del grupo" "dev=neovim docker;" "$(resumen)"
 
-cola "OK dev qemu" "YES" "OK neovim" "OK qemu-full virt-manager"; tui
+cola "OK dev qemu personalizar" "OK neovim" "OK qemu-full virt-manager"; tui
 caso "tui: personalizar recorre cada grupo marcado" "dev=neovim;qemu=qemu-full virt-manager;" "$(resumen)"
 
-cola "OK dev" "YES" "CANCEL"; tui
+cola "OK dev personalizar" "CANCEL"; tui
 caso "tui: Esc en un grupo lo omite" "" "$(resumen)"
 
-cola "OK dev" "YES" "OK"; tui
+cola "OK dev personalizar" "OK"; tui
 caso "tui: grupo sin marcar nada se omite" "" "$(resumen)"
 
-cola "OK browsers" "NO" "OK opera"; tui
+cola "OK browsers" "OK opera"; tui
 caso "tui: navegadores piden elegir aunque no se personalice" "browsers=opera;" "$(resumen)"
 
-cola "OK browsers" "NO" "OK"; tui
+cola "OK browsers" "OK"; tui
 caso "tui: navegadores sin marcar no instalan nada" "" "$(resumen)"
 
-cola "OK browsers" "NO" "OK firefox"; tui
-caso "tui: en navegadores solo firefox viene marcado" 1 "$(sed -n '3p' "$STUB_LOG" | grep -c 'firefox Firefox ON')"
-caso "tui: en navegadores los demás vienen sin marcar" 4 "$(sed -n '3p' "$STUB_LOG" | grep -o ' OFF' | wc -l)"
+cola "OK browsers" "OK firefox"; tui
+caso "tui: en navegadores solo firefox viene marcado" 1 "$(sed -n '2p' "$STUB_LOG" | grep -c 'firefox Firefox ON')"
+caso "tui: en navegadores los demás vienen sin marcar" 4 "$(sed -n '2p' "$STUB_LOG" | grep -o ' OFF' | wc -l)"
 
 cola "OK dev rpi"; tui
 caso "tui: pantalla de grupos con --checklist y --separate-output" 1 "$(sed -n '1p' "$STUB_LOG" | grep -c -e '--separate-output --checklist')"
-caso "tui: los 9 grupos aparecen sin marcar" 9 "$(sed -n '1p' "$STUB_LOG" | grep -o ' OFF' | wc -l)"
+caso "tui: los 9 grupos y «personalizar» aparecen sin marcar" 10 "$(sed -n '1p' "$STUB_LOG" | grep -o ' OFF' | wc -l)"
+
+cola "OK personalizar" "OK neovim" CANCEL CANCEL CANCEL CANCEL CANCEL CANCEL CANCEL CANCEL; tui
+caso "tui: personalizar sin grupos recorre los 9 grupos" "dev=neovim;" "$(resumen)"
+caso "tui: personalizar sin grupos muestra 10 pantallas" 10 "$(wc -l < "$STUB_LOG")"
+cola "OK qemu personalizar" "OK swtpm"; tui
+caso "tui: personalizar con grupos marcados solo recorre esos" "qemu=swtpm;" "$(resumen)"
+caso "tui: nunca hay pregunta --yesno al elegir" 0 "$(grep -c -e '--yesno' "$STUB_LOG")"
+caso "tui: personalizar no queda como grupo elegido" 0 "$([[ -n "${APPS_SEL[personalizar]:-}" ]] && echo 1 || echo 0)"
 
 APPS_SEL=([rpi]=rpi-imager [dev]="neovim docker")
 cola "YES"; apps_confirmar_tui; RC=$?
