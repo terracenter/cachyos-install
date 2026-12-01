@@ -8,6 +8,7 @@ Instalador reproducible basado en CachyOS + Omarchy + personalizaciones propias:
 
 - Estado: activo.
 - Próxima acción: validar la instalación completa (base + Hyprland) en la laptop de pruebas.
+- Próxima tarea de desarrollo (al retomarlo): estandarizar en todos los scripts el menú TUI estilo tasksel de `apps/install-apps.sh` (ver Fase 6).
 
 ## Fase 1 — Sistema base (`base/install-base.sh`)
 
@@ -61,6 +62,7 @@ Instalador reproducible basado en CachyOS + Omarchy + personalizaciones propias:
 
 ## Fase 6 — Más adelante
 
+- [ ] **Próxima tarea al retomar el desarrollo:** estandarizar en todos los scripts el menú TUI estilo tasksel de `apps/install-apps.sh` (`whiptail`, lista de grupos con casilla «personalizar», sin preguntas aparte). Hoy solo lo usa el instalador de aplicaciones: inventariar los scripts que piden selección, llevar el catálogo a datos como `lib/apps-catalogo.sh` y reutilizar `lib/apps-menu.sh`. Referencia: cómo lo resuelve Debian (`tasksel` dentro del debian-installer).
 - [ ] Instalador en Rust: respaldo más seguro para la zona horaria, sin enviar la IP a un servicio de geolocalización (la IP con `ifconfig.me` y la zona desde una base de datos local; por validar).
 - [ ] Telemetría del instalador: al terminar todos los issues actuales, evaluar cómo hacerla usando GitHub y si genera costos.
 - [ ] Instalador multidioma (en el instalador en Rust): español e inglés, cada uno con sus variantes; el idioma se elige o se detecta al inicio, antes de la zona horaria. Hoy el instalador está solo en español de Venezuela. La primera pantalla debe ser bilingüe y dejar elegir, porque el idioma detectado por IP es solo una recomendación.
