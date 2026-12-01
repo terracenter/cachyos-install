@@ -62,6 +62,69 @@ APPS_SEL=(); RESP="Desarrollo|Impresión|Raspberry|Instalar firefox"
 apps_seleccionar_texto
 caso "texto: varios grupos a la vez" "dev=${GRUPO_ITEMS[dev]};print=${GRUPO_ITEMS[print]};rpi=rpi-imager;browsers=firefox;" "$(resumen)"
 
+# ── Modo pantalla (whiptail simulado con una cola de respuestas) ─────────────
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+cat > "$TMP/whiptail-falso" <<'EOF'
+#!/usr/bin/env bash
+# Registra los argumentos y responde según la primera línea de la cola:
+#   CANCEL | NO -> código 1;  YES -> código 0;  OK a b c -> imprime a, b, c (stderr) y código 0
+echo "$*" >> "$STUB_LOG"
+linea="$(head -n1 "$STUB_QUEUE")"
+sed -i '1d' "$STUB_QUEUE"
+case "$linea" in
+    CANCEL | NO) exit 1 ;;
+    YES) exit 0 ;;
+    OK*) for t in ${linea#OK}; do echo "$t" >&2; done; exit 0 ;;
+esac
+exit 3
+EOF
+chmod +x "$TMP/whiptail-falso"
+export STUB_QUEUE="$TMP/cola" STUB_LOG="$TMP/log" APPS_TUI_CMD="$TMP/whiptail-falso"
+cola() { printf '%s\n' "$@" > "$STUB_QUEUE"; : > "$STUB_LOG"; }
+tui() { APPS_SEL=(); apps_seleccionar_tui; RC=$?; }
+
+cola "CANCEL"; tui
+caso "tui: Esc en la pantalla de grupos devuelve 2" 2 "$RC"
+caso "tui: cancelar no elige nada" "" "$(resumen)"
+
+cola "OK"; tui
+caso "tui: aceptar sin marcar nada devuelve 0" 0 "$RC"
+caso "tui: sin grupos no elige nada ni pregunta más" "" "$(resumen)"
+caso "tui: sin grupos solo se mostró una pantalla" 1 "$(wc -l < "$STUB_LOG")"
+
+cola "OK rpi dev" "NO"; tui
+caso "tui: grupos sin personalizar traen sus valores por defecto" "dev=${GRUPO_ITEMS[dev]};rpi=rpi-imager;" "$(resumen)"
+
+cola "OK dev" "YES" "OK neovim docker"; tui
+caso "tui: personalizar elige aplicaciones del grupo" "dev=neovim docker;" "$(resumen)"
+
+cola "OK dev qemu" "YES" "OK neovim" "OK qemu-full virt-manager"; tui
+caso "tui: personalizar recorre cada grupo marcado" "dev=neovim;qemu=qemu-full virt-manager;" "$(resumen)"
+
+cola "OK dev" "YES" "CANCEL"; tui
+caso "tui: Esc en un grupo lo omite" "" "$(resumen)"
+
+cola "OK dev" "YES" "OK"; tui
+caso "tui: grupo sin marcar nada se omite" "" "$(resumen)"
+
+cola "OK browsers" "NO" "OK opera"; tui
+caso "tui: navegadores piden elegir aunque no se personalice" "browsers=opera;" "$(resumen)"
+
+cola "OK browsers" "NO" "OK"; tui
+caso "tui: navegadores sin marcar no instalan nada" "" "$(resumen)"
+
+cola "OK browsers" "NO" "OK firefox"; tui
+caso "tui: en navegadores solo firefox viene marcado" 1 "$(sed -n '3p' "$STUB_LOG" | grep -c 'firefox Firefox ON')"
+caso "tui: en navegadores los demás vienen sin marcar" 4 "$(sed -n '3p' "$STUB_LOG" | grep -o ' OFF' | wc -l)"
+
+cola "OK dev rpi"; tui
+caso "tui: pantalla de grupos con --checklist y --separate-output" 1 "$(sed -n '1p' "$STUB_LOG" | grep -c -e '--separate-output --checklist')"
+caso "tui: los 9 grupos aparecen sin marcar" 9 "$(sed -n '1p' "$STUB_LOG" | grep -o ' OFF' | wc -l)"
+
+apps_tui_disponible < /dev/null
+caso "tui no disponible sin terminal" 1 "$?"
+
 # ── Cableado en install-apps.sh ──────────────────────────────────────────────
 APPS="$RAIZ/apps/install-apps.sh"
 caso "install-apps.sh carga el catálogo" 1 "$(grep -c 'lib/apps-catalogo.sh"$' "$APPS")"
