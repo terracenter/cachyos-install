@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ┌─────────────────────────────────────────────────────────────────────────────┐
 # │ apps/install-apps.sh                                                        │
-# │ Suite de Aplicaciones Opcionales (Desarrollo, QEMU, Ofimática, CUPS, Sync)    │
+# │ Suite de Aplicaciones Opcionales (Desarrollo, QEMU, Ofimática, CUPS, Sync, RPi) │
 # └─────────────────────────────────────────────────────────────────────────────┘
 
 set -euo pipefail
@@ -9,6 +9,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=../lib/paquetes.sh
 source "$SCRIPT_DIR/../lib/paquetes.sh"
+# shellcheck source=../lib/polkit.sh
+source "$SCRIPT_DIR/../lib/polkit.sh"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -72,6 +74,9 @@ PKGS_SECURITY_OFFICIAL=(nftables lynis nmap wireshark-qt tcpdump netcat socat)
 
 PKGS_GUIPKG_AUR=(bauh)
 
+# Raspberry Pi Imager: paru lo resuelve en los repos oficiales o en el AUR.
+PKGS_RPI=(rpi-imager)
+
 # ─── Menú de Selección ────────────────────────────────────────────────────────
 
 main() {
@@ -87,6 +92,7 @@ main() {
     local INSTALL_SYNC=false
     local INSTALL_SECURITY=false
     local INSTALL_GUIPKG=false
+    local INSTALL_RPI=false
     local INSTALL_BROWSERS=()
 
     confirm "Herramientas de desarrollo (neovim, VSCode, rust, docker, lazygit...)" && INSTALL_DEV=true
@@ -96,6 +102,7 @@ main() {
     confirm "Sincronización en la Nube (Dropbox, Megasync)"                         && INSTALL_SYNC=true
     confirm "Seguridad y Hardening (nftables, lynis, nmap, wireshark, tcpdump, socat)" && INSTALL_SECURITY=true
     confirm "Gestor de Paquetes Gráfico (Bauh - Tienda de aplicaciones GUI)"        && INSTALL_GUIPKG=true
+    confirm "Raspberry Pi Imager (grabar sistemas operativos; abre sin pedir clave)" && INSTALL_RPI=true
 
     echo -e "\n${BOLD}Navegadores adicionales:${NC}"
     for b in "${PKGS_BROWSERS_OFFICIAL[@]}" "${PKGS_BROWSERS_AUR[@]}"; do
@@ -110,6 +117,7 @@ main() {
     $INSTALL_SYNC     && info "✓ Sincronización en la Nube (Dropbox, Megasync)"
     $INSTALL_SECURITY && info "✓ Seguridad y Hardening (nftables, lynis, nmap, wireshark...)"
     $INSTALL_GUIPKG   && info "✓ Gestor de Paquetes Gráfico (Bauh)"
+    $INSTALL_RPI      && info "✓ Raspberry Pi Imager (con regla de polkit para $USER)"
     [[ ${#INSTALL_BROWSERS[@]} -gt 0 ]] && info "✓ Navegadores: ${INSTALL_BROWSERS[*]}"
 
     confirm "¿Proceder con la instalación de los paquetes seleccionados?" || die "Instalación de aplicaciones cancelada."
@@ -171,6 +179,16 @@ main() {
         step "Instalando Gestor de Paquetes Gráfico (Bauh)..."
         paru_install "${PKGS_GUIPKG_AUR[@]}"
         ok "Bauh (Gestor gráfico de paquetes) instalado exitosamente"
+    fi
+
+    if $INSTALL_RPI; then
+        step "Instalando Raspberry Pi Imager..."
+        paru_install "${PKGS_RPI[@]}"
+        # rpi-imager se eleva solo con pkexec y su política exige clave de administrador:
+        # esta regla la autoriza únicamente para el usuario que instala, en su sesión local.
+        polkit_permitir_accion com.raspberrypi.rpi-imager.run 49-rpi-imager.rules "$USER" \
+            || warn "rpi-imager quedó instalado, pero sin la regla de polkit: pedirá clave al abrir"
+        ok "Raspberry Pi Imager instalado"
     fi
 
     if [[ ${#INSTALL_BROWSERS[@]} -gt 0 ]]; then
