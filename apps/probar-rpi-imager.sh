@@ -83,13 +83,14 @@ rechaza "acción vacía" "" 49-x.rules freddy
 rechaza "archivo sin .rules" "$ACCION" 49-x.conf freddy
 rechaza "archivo con ruta" "$ACCION" ../49-x.rules freddy
 
-# ── Instalador: la categoría rpi-imager está cableada ────────────────────────
+# ── Instalador: el grupo rpi está cableado (catálogo + install-apps.sh) ──────
 APPS="$RAIZ/apps/install-apps.sh"
-caso "PKGS_RPI contiene rpi-imager" 1 "$(grep -c '^PKGS_RPI=(rpi-imager)$' "$APPS")"
-caso "pregunta en el menú" 1 "$(grep -c 'confirm "Raspberry Pi Imager' "$APPS")"
-caso "aparece en el resumen" 1 "$(grep -c 'INSTALL_RPI.*Raspberry Pi Imager' "$APPS")"
-caso "se instala con paru_install" 1 "$(grep -c 'paru_install "${PKGS_RPI\[@\]}"' "$APPS")"
-caso "la regla se pide para \$USER y la acción real" 1 "$(grep -c 'polkit_permitir_accion com.raspberrypi.rpi-imager.run 49-rpi-imager.rules "\$USER"' "$APPS")"
+CAT="$RAIZ/lib/apps-catalogo.sh"
+caso "el catálogo trae rpi-imager en el grupo rpi" 1 "$(grep -c '^GRUPO_ITEMS\[rpi\]="rpi-imager"$' "$CAT")"
+caso "el grupo rpi está en APPS_GRUPOS" 1 "$(grep -c '^APPS_GRUPOS=(.* rpi .*)$' "$CAT")"
+caso "el grupo avisa que abre sin pedir clave" 1 "$(grep -c '^GRUPO_DESC\[rpi\]=.*sin pedir clave' "$CAT")"
+caso "install-apps.sh instala con paru_install por grupo" 1 "$(grep -c 'paru_install "${items\[@\]}"' "$APPS")"
+caso "post_rpi pide la regla para \$USER y la acción real" 1 "$(grep -c 'polkit_permitir_accion com.raspberrypi.rpi-imager.run 49-rpi-imager.rules "\$USER"' "$APPS")"
 caso "install-apps.sh carga lib/polkit.sh" 1 "$(grep -c 'lib/polkit.sh"$' "$APPS")"
 caso "la acción coincide con la política del paquete" "$ACCION" "$(grep -o 'com.raspberrypi.rpi-imager.run' "$APPS" | head -1)"
 
