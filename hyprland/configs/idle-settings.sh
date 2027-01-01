@@ -2,6 +2,7 @@
 # Menu Rofi "Pantalla y energia" para Hyprland.
 # Escribe ~/.config/hypr/hypridle.conf y reinicia hypridle. Orden de lo que pasa al estar inactivo:
 # baja el brillo -> protector de pantalla (screensaver, cmatrix) -> bloqueo -> pantalla apagada -> suspender.
+# El protector no pide la contrasena: se pide solo al cumplirse el tiempo de bloqueo elegido.
 # Sin argumentos abre el menu; con --render solo escribe la configuracion
 # (lo usa el instalador, que corre sin sesion grafica).
 set -Eeuo pipefail
@@ -53,7 +54,7 @@ conf_is_ours() {
 
 render_conf() {
     local lock_sec=$(( lock_min * 60 )) action_sec=0 dpms_sec=0 action_cmd=''
-    local dim_sec=0 saver_sec=0 limit=0 saver_cmd=screensaver
+    local dim_sec=0 saver_sec=0 limit=0
     case "$action" in
         Suspender) action_cmd='systemctl suspend' ;;
         Hibernar) action_cmd='systemctl hibernate' ;;
@@ -87,9 +88,6 @@ render_conf() {
             dim_sec=0
         fi
     fi
-    # El protector bloquea al terminar solo si el bloqueo automático está activo.
-    if [[ $lock_sec -gt 0 ]]; then saver_cmd='screensaver --bloquear'; fi
-
     mkdir -p "$hypr_dir"
     {
         printf '%s\n\n' "$mark"
@@ -106,7 +104,7 @@ EOF_GENERAL
             printf '\nlistener {\n    timeout = %s\n    on-timeout = brightnessctl -s set 10%%\n    on-resume = brightnessctl -r\n}\n' "$dim_sec"
         fi
         if [[ $saver_sec -gt 0 ]]; then
-            printf '\nlistener {\n    timeout = %s\n    on-timeout = %s\n    on-resume = pkill -x cmatrix\n}\n' "$saver_sec" "$saver_cmd"
+            printf '\nlistener {\n    timeout = %s\n    on-timeout = %s\n    on-resume = pkill -x cmatrix\n}\n' "$saver_sec" screensaver
         fi
         if [[ $lock_sec -gt 0 ]]; then
             printf '\nlistener {\n    timeout = %s\n    on-timeout = loginctl lock-session\n}\n' "$lock_sec"

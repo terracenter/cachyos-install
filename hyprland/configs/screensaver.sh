@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Protector de pantalla de Hyprland: lluvia de cmatrix a pantalla completa en TODOS los monitores.
-# Lo lanza hypridle (ver idle-settings). Con --bloquear, al cerrarse pide la contrasena
-# (abre hyprlock, igual que Super+L); sin la opcion, cierra sin contrasena.
+# Lo lanza hypridle (ver idle-settings) sin opciones: cierra sin contrasena, y el bloqueo lo hace
+# hypridle al cumplirse su tiempo. Con --bloquear (uso manual), al cerrarse abre hyprlock.
 # Se cierra con una tecla (cmatrix -s): al cerrarse una ventana se cierran las demas.
 # El movimiento del mouse lo cierra hypridle (on-resume = pkill -x cmatrix).
 # hyprlock usa el protocolo ext-session-lock: no se puede dibujar nada encima, por eso el

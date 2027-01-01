@@ -111,7 +111,7 @@ rm -rf "$IDLE_HYPR_DIR" "$IDLE_BACKLIGHT_DIR"
 mkdir -p "$IDLE_BACKLIGHT_DIR/amdgpu_bl1"
 caso "defecto: render termina bien" 0 "$(render)"
 caso "defecto: orden brillo 2, protector 4, bloqueo 10, DPMS 15 min" "timeout=120 timeout=240 timeout=600 timeout=900 " "$(timeouts)"
-caso "defecto: el protector bloquea al cerrar" si "$(tiene 'on-timeout = screensaver --bloquear')"
+caso "defecto: el protector no bloquea al cerrar" no "$(tiene '--bloquear')"
 caso "defecto: la marca de archivo propio esta" si "$(tiene 'Generado por idle-settings')"
 caso "defecto: guarda el estado" 10 "$(cat "$IDLE_HYPR_DIR/idle/lock_min")"
 
@@ -121,6 +121,14 @@ caso "bloqueo Nunca: render termina bien" 0 "$(render)"
 caso "bloqueo Nunca: solo brillo y protector" "timeout=120 timeout=240 " "$(timeouts)"
 caso "bloqueo Nunca: protector sin --bloquear" no "$(tiene '--bloquear')"
 caso "bloqueo Nunca: sin loginctl lock-session" no "$(tiene 'loginctl lock-session')"
+
+# Bloqueo a 60 min: el protector a los 4 min no pide contrasena; la pide el listener de bloqueo a los 60.
+escenario_idle 2 4 60 Ninguna 30 si
+caso "bloqueo 60: render termina bien" 0 "$(render)"
+caso "bloqueo 60: protector sin --bloquear" no "$(tiene '--bloquear')"
+caso "bloqueo 60: el protector se lanza" si "$(tiene 'on-timeout = screensaver')"
+caso "bloqueo 60: bloquea con loginctl" si "$(tiene 'on-timeout = loginctl lock-session')"
+caso "bloqueo 60: orden brillo, protector, bloqueo y DPMS" "timeout=120 timeout=240 timeout=3600 timeout=3900 " "$(timeouts)"
 
 # Sin backlight (escritorio): no hay listener de brillo.
 escenario_idle 2 4 10 Ninguna 30 no
