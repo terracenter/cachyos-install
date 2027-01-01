@@ -148,9 +148,18 @@ to_minutes() {
     esac
 }
 
+# pick_time titulo [menor_que] [mayor_que] — ofrece solo los tiempos validos (0 = sin limite).
+# 'Nunca' se ofrece siempre.
 pick_time() {
-    printf '%s\n' '1 minuto' '2 minutos' '3 minutos' '4 minutos' '5 minutos' '10 minutos' '15 minutos' '20 minutos' '30 minutos' '60 minutos' '120 minutos' 'Nunca' \
-        | rofi -dmenu -i -p "$1" -theme-str 'window {width: 300px;} listview {lines: 12;}'
+    local label value max=${2:-0} min=${3:-0}
+    for label in '1 minuto' '2 minutos' '3 minutos' '4 minutos' '5 minutos' '10 minutos' '15 minutos' '20 minutos' '30 minutos' '60 minutos' '120 minutos' 'Nunca'; do
+        value=$(to_minutes "$label")
+        if ((value > 0)); then
+            ((max == 0 || value < max)) || continue
+            ((value > min)) || continue
+        fi
+        printf '%s\n' "$label"
+    done | rofi -dmenu -i -p "$1" -theme-str 'window {width: 300px;} listview {lines: 12;}'
 }
 
 pick_action() {
@@ -175,6 +184,15 @@ if [[ ${1:-} == --render ]]; then
     save_state
     render_conf
     printf 'hypridle.conf escrito: %s\n' "$conf"
+    # hypridle solo lee su configuracion al arrancar.
+    if pgrep -x hypridle >/dev/null 2>&1; then
+        if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+            restart_hypridle
+            printf 'hypridle reiniciado\n'
+        else
+            printf 'hypridle sigue con la configuracion anterior: cierra sesion y vuelve a entrar\n'
+        fi
+    fi
     exit 0
 fi
 
@@ -190,7 +208,7 @@ lock_choice=$(pick_time "Bloquear pantalla [actual: ${lock_min} min]") || exit 0
 new_lock=$(to_minutes "$lock_choice")
 [[ $new_lock -ge 0 ]] || exit 1
 
-saver_choice=$(pick_time "Protector de pantalla [actual: ${saver_min} min]") || exit 0
+saver_choice=$(pick_time "Protector de pantalla [actual: ${saver_min} min]" "$new_lock") || exit 0
 new_saver=$(to_minutes "$saver_choice")
 [[ $new_saver -ge 0 ]] || exit 1
 if [[ $new_lock -gt 0 && $new_saver -ge $new_lock ]]; then
@@ -199,12 +217,12 @@ if [[ $new_lock -gt 0 && $new_saver -ge $new_lock ]]; then
     exit 1
 fi
 
-dim_choice=$(pick_time "Bajar el brillo [actual: ${dim_min} min]") || exit 0
+dim_limit=$new_saver
+[[ $dim_limit -gt 0 ]] || dim_limit=$new_lock
+dim_choice=$(pick_time "Bajar el brillo [actual: ${dim_min} min]" "$dim_limit") || exit 0
 new_dim=$(to_minutes "$dim_choice")
 [[ $new_dim -ge 0 ]] || exit 1
 if [[ $new_dim -gt 0 ]]; then
-    dim_limit=$new_saver
-    [[ $dim_limit -gt 0 ]] || dim_limit=$new_lock
     if [[ $dim_limit -gt 0 && $new_dim -ge $dim_limit ]]; then
         notify-send -u critical 'Pantalla y energia' \
             "El brillo debe bajar antes del protector de pantalla o del bloqueo (${dim_limit} min)."
@@ -222,7 +240,7 @@ case "$action_choice" in
 esac
 
 if [[ $new_action != Ninguna ]]; then
-    time_choice=$(pick_time "${new_action} [actual: ${action_min} min]") || exit 0
+    time_choice=$(pick_time "${new_action} [actual: ${action_min} min]" 0 "$new_lock") || exit 0
     new_action_min=$(to_minutes "$time_choice")
     [[ $new_action_min -ge 0 ]] || exit 1
     if [[ $new_lock -gt 0 && $new_action_min -gt 0 && $new_action_min -le $new_lock ]]; then
