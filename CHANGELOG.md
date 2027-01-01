@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- El protector de pantalla no aparecía por inactividad: `hypridle.conf` lanzaba `screensaver` sin ruta y el `PATH` de `hypridle` no incluye `~/.local/bin`. Ahora `idle-settings` escribe la ruta completa (#3). En una instalación existente, vuelve a ejecutar `hyprland/install/configuracion/apariencia.sh` y guarda una vez en «Pantalla y energía» para reiniciar `hypridle`.
 - El tiempo de bloqueo elegido en «Pantalla y energía» no se respetaba: al cerrar el protector (a los 4 minutos por defecto, con solo mover el mouse) se pedía la contraseña aunque el bloqueo estuviera a 1 hora. Ahora el protector se cierra sin contraseña y el bloqueo ocurre solo al cumplirse el tiempo elegido (#3).
 - Tras instalar Hyprland todo quedaba en inglés aunque la instalación base se hubiera hecho en otro idioma: el instalador de Hyprland no llevaba el locale a la sesión ni instalaba los paquetes de idioma de las aplicaciones. Ahora la sesión (terminal, Hyprland y `systemd --user`) arranca con el `LANG` del sistema y las aplicaciones instaladas reciben su paquete de idioma; las carpetas del home siguen el mismo idioma (#50).
 

@@ -103,8 +103,9 @@ EOF_GENERAL
         if [[ $dim_sec -gt 0 ]]; then
             printf '\nlistener {\n    timeout = %s\n    on-timeout = brightnessctl -s set 10%%\n    on-resume = brightnessctl -r\n}\n' "$dim_sec"
         fi
+        # Ruta completa: el PATH de hypridle no incluye ~/.local/bin.
         if [[ $saver_sec -gt 0 ]]; then
-            printf '\nlistener {\n    timeout = %s\n    on-timeout = %s\n    on-resume = pkill -x cmatrix\n}\n' "$saver_sec" screensaver
+            printf '\nlistener {\n    timeout = %s\n    on-timeout = %s\n    on-resume = pkill -x cmatrix\n}\n' "$saver_sec" "$HOME/.local/bin/screensaver"
         fi
         if [[ $lock_sec -gt 0 ]]; then
             printf '\nlistener {\n    timeout = %s\n    on-timeout = loginctl lock-session\n}\n' "$lock_sec"
