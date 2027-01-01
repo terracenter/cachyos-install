@@ -103,7 +103,17 @@ escenario_idle() {
     bash "$IDLE" --render > /dev/null 2>&1
 }
 render() { bash "$IDLE" --render > "$DIR/salida" 2>&1; echo $?; }
-timeouts() { grep -E '^ +timeout' "$CONF" | tr -d ' ' | tr '\n' ' '; }
+# timeouts: listeners normales. fijos: "segundos|on-timeout|on-resume" de los que llevan ignore_inhibit.
+bloques() { awk -v quiero="$1" '
+    /^listener \{/ { t = ""; a = ""; r = ""; f = 0; next }
+    /^ +timeout = / { sub(/^ +timeout = /, ""); t = $0; next }
+    /^ +ignore_inhibit = true/ { f = 1; next }
+    /^ +on-timeout = / { sub(/^ +on-timeout = /, ""); a = $0; next }
+    /^ +on-resume = / { sub(/^ +on-resume = /, ""); r = $0; next }
+    /^\}/ && t != "" { if (f == quiero) print (f ? t "|" a "|" r : "timeout=" t); t = "" }
+' "$CONF"; }
+timeouts() { bloques 0 | tr '\n' ' '; }
+fijos() { bloques 1; }
 tiene() { grep -qF -- "$1" "$CONF" && echo si || echo no; }
 
 # Valores por defecto (sin estado guardado): brillo 2, protector 4, bloqueo 10, DPMS 15 min.
@@ -129,6 +139,29 @@ caso "bloqueo 60: protector sin --bloquear" no "$(tiene '--bloquear')"
 caso "bloqueo 60: el protector se lanza con ruta completa (hypridle no tiene ~/.local/bin en PATH)" si "$(tiene "on-timeout = $HOME/.local/bin/screensaver")"
 caso "bloqueo 60: bloquea con loginctl" si "$(tiene 'on-timeout = loginctl lock-session')"
 caso "bloqueo 60: orden brillo, protector, bloqueo y DPMS" "timeout=120 timeout=240 timeout=3600 timeout=3900 " "$(timeouts)"
+
+# Issue #65: la ventana del protector reinicia los listeners normales; los de ignore_inhibit no.
+dpms_off="hyprctl dispatch 'hl.dsp.dpms({action = \"off\"})'"
+dpms_on="hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'"
+si_protector='pgrep -x cmatrix > /dev/null &&'
+escenario_idle 2 2 10 Suspender 30 si
+caso "fijos: cierre por actividad, bloqueo, DPMS y suspension a su hora" "120|true|pkill -x cmatrix
+600|$si_protector loginctl lock-session|
+900|$si_protector $dpms_off|$dpms_on
+1800|$si_protector systemctl suspend|" "$(fijos)"
+caso "fijos: el cierre del protector solo esta en el listener con ignore_inhibit" 1 "$(grep -c 'pkill -x cmatrix' "$CONF")"
+escenario_idle 2 4 0 Ninguna 30 si
+caso "fijos con bloqueo Nunca: solo el cierre por actividad" "240|true|pkill -x cmatrix" "$(fijos)"
+escenario_idle 2 0 10 Suspender 30 si
+caso "fijos sin protector: ninguno" "" "$(fijos)"
+# Los comandos condicionados no actuan sin cmatrix (video o reunion) y si actuan con el.
+cond() { PATH="$1:$PATH" sh -c "$si_protector echo actua"; }
+mkdir -p "$DIR/con" "$DIR/sin"
+printf '#!/bin/sh\nexit 0\n' > "$DIR/con/pgrep"
+printf '#!/bin/sh\nexit 1\n' > "$DIR/sin/pgrep"
+chmod +x "$DIR/con/pgrep" "$DIR/sin/pgrep"
+caso "fijos: con protector abierto actuan" actua "$(cond "$DIR/con")"
+caso "fijos: sin protector no actuan" "" "$(cond "$DIR/sin")"
 
 # Sin backlight (escritorio): no hay listener de brillo.
 escenario_idle 2 4 10 Ninguna 30 no
