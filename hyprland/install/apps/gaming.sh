@@ -49,7 +49,7 @@ MANGOCFG
 sudo tee /usr/local/bin/steam-launch > /dev/null << 'WRAPPER'
 #!/bin/bash
 if hyprctl clients -j 2>/dev/null | grep -q '"class": "steam"'; then
-    hyprctl dispatch focuswindow class:steam
+    hyprctl dispatch 'hl.dsp.focus({ window = "class:steam" })'
 else
     exec /usr/bin/steam "$@"
 fi

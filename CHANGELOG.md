@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- «Cerrar sesión» del menú de sesión (`power-menu`) no hacía nada: usaba `hyprctl dispatch exit`, que Hyprland con configuración Lua rechaza. Ahora usa `uwsm stop`, o `hl.dsp.exit()` si la sesión no corre bajo `uwsm`. El lanzador `steam-launch` tenía el mismo defecto al enfocar Steam ya abierto (#49).
 - Los cambios que escribía el instalador en `hypridle.conf` no se aplicaban hasta cerrar sesión, porque `hypridle` solo lee su configuración al arrancar. Ahora `idle-settings --render` reinicia `hypridle` si está en ejecución dentro de la sesión gráfica, y si no hay sesión gráfica lo avisa (#3).
 - «Pantalla y energía» ofrecía tiempos incompatibles y, al elegir uno, descartaba todo lo elegido (por ejemplo, un protector a los 2 minutos con el brillo a los 3). Ahora cada pregunta ofrece solo los tiempos válidos según las respuestas anteriores (#3).
 - El protector de pantalla no aparecía por inactividad: `hypridle.conf` lanzaba `screensaver` sin ruta y el `PATH` de `hypridle` no incluye `~/.local/bin`. Ahora `idle-settings` escribe la ruta completa (#3). En una instalación existente, vuelve a ejecutar `hyprland/install/configuracion/apariencia.sh` dentro de la sesión gráfica.

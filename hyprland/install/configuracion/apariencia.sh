@@ -52,7 +52,7 @@ choice=$(printf '%s\n' 'Bloquear' 'Cerrar sesion' 'Suspender' 'Hibernar' 'Reinic
 confirm() { printf '%s\n' 'No' 'Si' | rofi -dmenu -i -p "$1" | grep -qx 'Si'; }
 case "$choice" in
     Bloquear) hyprlock ;;
-    'Cerrar sesion') confirm 'Cerrar sesion?' && hyprctl dispatch exit ;;
+    'Cerrar sesion') confirm 'Cerrar sesion?' && { if uwsm check is-active; then uwsm stop; else hyprctl dispatch 'hl.dsp.exit()'; fi; } ;;
     Suspender) confirm 'Suspender el equipo?' && systemctl suspend ;;
     Hibernar) confirm 'Hibernar el equipo?' && systemctl hibernate ;;
     Reiniciar) confirm 'Reiniciar el equipo?' && systemctl reboot ;;
