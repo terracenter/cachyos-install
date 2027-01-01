@@ -126,7 +126,7 @@ caso "bloqueo Nunca: sin loginctl lock-session" no "$(tiene 'loginctl lock-sessi
 escenario_idle 2 4 60 Ninguna 30 si
 caso "bloqueo 60: render termina bien" 0 "$(render)"
 caso "bloqueo 60: protector sin --bloquear" no "$(tiene '--bloquear')"
-caso "bloqueo 60: el protector se lanza" si "$(tiene 'on-timeout = screensaver')"
+caso "bloqueo 60: el protector se lanza con ruta completa (hypridle no tiene ~/.local/bin en PATH)" si "$(tiene "on-timeout = $HOME/.local/bin/screensaver")"
 caso "bloqueo 60: bloquea con loginctl" si "$(tiene 'on-timeout = loginctl lock-session')"
 caso "bloqueo 60: orden brillo, protector, bloqueo y DPMS" "timeout=120 timeout=240 timeout=3600 timeout=3900 " "$(timeouts)"
 
