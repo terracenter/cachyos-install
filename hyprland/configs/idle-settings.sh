@@ -52,6 +52,13 @@ conf_is_ours() {
     [[ ! -e $conf ]] || grep -qxF "$mark" "$conf"
 }
 
+# Listener que Hyprland no reinicia al abrirse una ventana: segundos, on-timeout y on-resume opcional.
+listener_fijo() {
+    printf '\nlistener {\n    timeout = %s\n    ignore_inhibit = true\n    on-timeout = %s\n' "$1" "$2"
+    if [[ -n ${3:-} ]]; then printf '    on-resume = %s\n' "$3"; fi
+    printf '}\n'
+}
+
 render_conf() {
     local lock_sec=$(( lock_min * 60 )) action_sec=0 dpms_sec=0 action_cmd=''
     local dim_sec=0 saver_sec=0 limit=0
@@ -105,7 +112,7 @@ EOF_GENERAL
         fi
         # Ruta completa: el PATH de hypridle no incluye ~/.local/bin.
         if [[ $saver_sec -gt 0 ]]; then
-            printf '\nlistener {\n    timeout = %s\n    on-timeout = %s\n    on-resume = pkill -x cmatrix\n}\n' "$saver_sec" "$HOME/.local/bin/screensaver"
+            printf '\nlistener {\n    timeout = %s\n    on-timeout = %s\n}\n' "$saver_sec" "$HOME/.local/bin/screensaver"
         fi
         if [[ $lock_sec -gt 0 ]]; then
             printf '\nlistener {\n    timeout = %s\n    on-timeout = loginctl lock-session\n}\n' "$lock_sec"
@@ -120,6 +127,23 @@ EOF_DPMS
         fi
         if [[ $action_sec -gt 0 ]]; then
             printf '\nlistener {\n    timeout = %s\n    on-timeout = %s\n}\n' "$action_sec" "$action_cmd"
+        fi
+        # Al abrirse la ventana del protector, Hyprland reinicia los contadores de arriba (como si
+        # hubiera actividad). Estos no se reinician y solo actuan si el protector esta abierto: sin
+        # protector (video o reunion que inhiben la inactividad) no hacen nada.
+        if [[ $saver_sec -gt 0 ]]; then
+            listener_fijo "$saver_sec" true 'pkill -x cmatrix'
+            local con_protector='pgrep -x cmatrix > /dev/null &&'
+            if [[ $lock_sec -gt 0 ]]; then
+                listener_fijo "$lock_sec" "$con_protector loginctl lock-session"
+            fi
+            if [[ $dpms_sec -gt 0 ]]; then
+                listener_fijo "$dpms_sec" "$con_protector hyprctl dispatch 'hl.dsp.dpms({action = \"off\"})'" \
+                    "hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'"
+            fi
+            if [[ $action_sec -gt 0 ]]; then
+                listener_fijo "$action_sec" "$con_protector $action_cmd"
+            fi
         fi
     } > "$conf.new"
     mv -f "$conf.new" "$conf"

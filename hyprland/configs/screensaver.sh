@@ -3,7 +3,8 @@
 # Lo lanza hypridle (ver idle-settings) sin opciones: cierra sin contrasena, y el bloqueo lo hace
 # hypridle al cumplirse su tiempo. Con --bloquear (uso manual), al cerrarse abre hyprlock.
 # Se cierra con una tecla (cmatrix -s): al cerrarse una ventana se cierran las demas.
-# El movimiento del mouse lo cierra hypridle (on-resume = pkill -x cmatrix).
+# El movimiento del mouse lo cierra hypridle: listener con ignore_inhibit y on-resume = pkill -x cmatrix,
+# porque al abrir esta ventana Hyprland da por reanudados los listeners normales.
 # hyprlock usa el protocolo ext-session-lock: no se puede dibujar nada encima, por eso el
 # protector corre ANTES del bloqueo, como ventanas normales.
 # Un monitor: una ventana. Varios: se enfoca cada monitor (hl.dsp.focus, Hyprland 0.57 Lua), se abre
