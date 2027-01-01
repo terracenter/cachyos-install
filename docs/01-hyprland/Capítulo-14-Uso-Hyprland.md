@@ -169,13 +169,13 @@ La pantalla se apaga 5 minutos después del bloqueo; si ese momento coincide o p
 
 ### Protector de pantalla
 
-El protector es una lluvia de `cmatrix` en una terminal `alacritty` (clase `org.cachyos.screensaver`) abierta en **cada monitor**. El objetivo es pantalla completa, pero hoy en `le-fibex` las ventanas salen más pequeñas que el monitor (issue #57); el bloqueo sí cubre todos los monitores. Se cierra con una tecla o al mover el mouse, y al cerrarse una ventana se cierran todas. Con el bloqueo automático activo, al cerrarse abre `hyprlock` y pide la contraseña, igual que `Super + L`; si el bloqueo está en Nunca, cierra sin contraseña. Para probarlo sin esperar:
+El protector es una lluvia de `cmatrix` en una terminal `alacritty` (clase `org.cachyos.screensaver`) abierta en **cada monitor**. El objetivo es pantalla completa, pero hoy en `le-fibex` las ventanas salen más pequeñas que el monitor (issue #57); el bloqueo sí cubre todos los monitores. Se cierra con una tecla o al mover el mouse, y al cerrarse una ventana se cierran todas. Cerrar el protector no pide contraseña: se pide solo cuando pasa el tiempo de bloqueo que elegiste, y con el bloqueo en Nunca no se pide por inactividad. Mientras no llegue ese tiempo, cualquiera puede volver al escritorio; si te vas a levantar, bloquea con `Super + L`. Para probar el protector sin esperar (con `--bloquear` pide la contraseña al cerrarlo):
 
 ```bash
 ~/.local/bin/screensaver --bloquear
 ```
 
-Limitaciones: para recorrer los monitores necesita `hyprctl` y `jq` (sin ellos abre una sola ventana en el monitor activo); el cursor del mouse sigue visible; y entre el cierre del protector y la pantalla de bloqueo puede verse un instante el escritorio. `hyprlock` no admite dibujar nada encima de la pantalla de bloqueo (protocolo `ext-session-lock`), por eso el protector corre antes del bloqueo y no sobre él.
+Limitaciones: para recorrer los monitores necesita `hyprctl` y `jq` (sin ellos abre una sola ventana en el monitor activo); y el cursor del mouse sigue visible. `hyprlock` no admite dibujar nada encima de la pantalla de bloqueo (protocolo `ext-session-lock`), por eso el protector corre antes del bloqueo y no sobre él.
 
 Si ya tienes un `hypridle.conf` propio (sin la primera línea «Generado por idle-settings»), ni el instalador ni el menú lo tocan. Para usar el menú, renombra tu archivo.
 
