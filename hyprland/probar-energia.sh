@@ -177,6 +177,81 @@ escenario_idle abc xyz -3 Basura 9x si
 caso "estado corrupto: render termina bien" 0 "$(render)"
 caso "estado corrupto: usa los defecto" "timeout=120 timeout=240 timeout=600 timeout=900 " "$(timeouts)"
 
+# ── idle-settings: reinicio de hypridle y menu ───────────────────────────────
+# pkill, uwsm, rofi, notify-send y swapon falsos: la prueba nunca toca el hypridle real.
+for cmd in pkill uwsm notify-send; do
+    cat > "$BIN/$cmd" << 'EOF'
+#!/usr/bin/env bash
+echo "$(basename "$0")${*:+ $*}" >> "$PRUEBA_DIR/log_idle"
+EOF
+done
+printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/swapon"
+# rofi: anota titulo y opciones ofrecidas; responde la siguiente linea de "respuestas".
+cat > "$BIN/rofi" << 'EOF'
+#!/usr/bin/env bash
+titulo=''
+while (($#)); do [[ $1 == -p ]] && titulo=$2; shift; done
+echo "${titulo%% \[*}|$(tr '\n' ',')" >> "$PRUEBA_DIR/ofrecido"
+head -n 1 "$PRUEBA_DIR/respuestas"
+sed -i 1d "$PRUEBA_DIR/respuestas"
+EOF
+chmod +x "$BIN"/*
+
+# uwsm se lanza en segundo plano: espera hasta 2 s a que quede anotado.
+relanzado() {
+    local i
+    for ((i = 0; i < 20; i++)); do
+        [[ $'\n'$(cat "$DIR/log_idle")$'\n' == *$'\nuwsm app -- hypridle\n'* ]] && { echo si; return; }
+        sleep 0.1
+    done
+    echo no
+}
+# render_sesion wayland hypridle_activo
+render_sesion() {
+    escenario_idle 2 4 10 Ninguna 30 si
+    : > "$DIR/log_idle"
+    rm -f "$DIR/hypridle_activo"
+    [[ $2 == si ]] && touch "$DIR/hypridle_activo"
+    WAYLAND_DISPLAY="$1" bash "$IDLE" --render > "$DIR/salida" 2>&1
+}
+render_sesion wayland-1 si
+caso "render con hypridle activo: lo reinicia" si "$(relanzado)"
+render_sesion wayland-1 no
+caso "render sin hypridle activo: no lo lanza" no "$(relanzado)"
+render_sesion '' si
+caso "render sin sesion grafica: no mata hypridle" "" "$(cat "$DIR/log_idle")"
+caso "render sin sesion grafica: avisa que falta reiniciar" si "$([[ $(cat "$DIR/salida") == *'cierra sesion'* ]] && echo si || echo no)"
+
+# menu respuestas... — corre el menu con esas elecciones.
+menu() {
+    : > "$DIR/ofrecido"
+    : > "$DIR/log_idle"
+    printf '%s\n' "$@" > "$DIR/respuestas"
+    bash "$IDLE" > "$DIR/salida" 2>&1
+}
+ofrecido() { sed -n "s/^$1|//p" "$DIR/ofrecido"; }
+
+# El caso real: brillo guardado en 3 y el usuario pide protector a los 2 min.
+escenario_idle 3 4 5 Ninguna 0 si
+menu '5 minutos' '2 minutos' '1 minuto' 'Ninguna'
+caso "menu: protector solo ofrece tiempos antes del bloqueo" "1 minuto,2 minutos,3 minutos,4 minutos,Nunca," "$(ofrecido 'Protector de pantalla')"
+caso "menu: brillo solo ofrece tiempos antes del protector" "1 minuto,Nunca," "$(ofrecido 'Bajar el brillo')"
+caso "menu: guarda el protector elegido" 2 "$(cat "$IDLE_HYPR_DIR/idle/saver_min")"
+caso "menu: escribe los tiempos elegidos" "timeout=60 timeout=120 timeout=300 timeout=600 " "$(timeouts)"
+
+# Sin protector, el limite del brillo es el bloqueo.
+escenario_idle 3 4 5 Ninguna 0 si
+menu '5 minutos' 'Nunca' '4 minutos' 'Ninguna'
+caso "menu sin protector: brillo antes del bloqueo" "1 minuto,2 minutos,3 minutos,4 minutos,Nunca," "$(ofrecido 'Bajar el brillo')"
+
+# Bloqueo Nunca: sin limite. Suspender: el tiempo debe superar al bloqueo.
+escenario_idle 3 4 5 Ninguna 0 si
+menu 'Nunca' '120 minutos' '60 minutos' 'Suspender' '120 minutos'
+caso "menu bloqueo Nunca: protector sin limite" 120 "$(cat "$IDLE_HYPR_DIR/idle/saver_min")"
+escenario_idle 3 4 5 Ninguna 0 si
+menu '60 minutos' '4 minutos' '1 minuto' 'Suspender' '120 minutos'
+caso "menu suspender: solo tiempos mayores que el bloqueo" "120 minutos,Nunca," "$(ofrecido 'Suspender')"
+
 # ── screensaver ──────────────────────────────────────────────────────────────
 # DESACOPLADO=1 salta el setsid para correr en el mismo proceso y poder medir.
 saver() { # args... — devuelve el codigo; el log queda en $DIR/log
